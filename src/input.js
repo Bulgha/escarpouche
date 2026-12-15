@@ -22,6 +22,17 @@ export class Input {
     this.mouseDown = false;
     this.locked = false;
 
+    // Option "Inverser l'axe Y" : case à cocher du menu, mémorisée dans le navigateur
+    const box = document.getElementById('opt-invert-y');
+    this.invertY = localStorage.getItem('escarpouche.invertY') === '1';
+    if (box) {
+      box.checked = this.invertY;
+      box.onchange = () => {
+        this.invertY = box.checked;
+        localStorage.setItem('escarpouche.invertY', box.checked ? '1' : '0');
+      };
+    }
+
     addEventListener('keydown', (e) => {
       if (!this.locked) return;
       this.down.add(e.code);

@@ -12,7 +12,7 @@ const WEAPON_DESC = {
 };
 
 export class UI {
-  constructor({ onHost, onJoin, onSolo, onPlay, onChoose, onReady, onRematch }) {
+  constructor({ onHost, onJoin, onSolo, onPlay, onChoose, onRematch }) {
     this.menu = $('menu');
     this.locked = false;
     this.phase = 'waiting';
@@ -26,7 +26,6 @@ export class UI {
     $('code-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btn-join').click(); });
     $('btn-solo').onclick = onSolo;
     $('btn-play').onclick = onPlay;
-    $('btn-ready').onclick = onReady;
     $('btn-rematch').onclick = () => {
       onRematch();
       $('victory-note').textContent = 'Demande envoyée…';

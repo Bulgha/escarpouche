@@ -127,7 +127,7 @@ export const CONFIG = {
   match: {
     maxPlayers: 2,         // passera à 4 pour le 2v2
     killsToWin: 10,
-    pickTime: 10,     // secondes pour choisir perso + arme
+    pickTime: 5,      // secondes pour choisir perso + arme (validé à la fin)
     roundEndTime: 2.5, // pause après une élimination avant l'écran de choix
   },
 };

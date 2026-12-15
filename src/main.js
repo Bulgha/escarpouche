@@ -146,7 +146,6 @@ const ui = new UI({
   onSolo: () => { ui.showInGame('Entraînement : un mannequin bouge en face'); startSolo(); },
   onPlay: () => input.lock(),
   onChoose: (kind, value) => match.choose(kind, value),
-  onReady: () => input.lock(),
   onRematch: () => match.requestRematch(),
 });
 input.onLockChange = (locked) => ui.setLocked(locked);

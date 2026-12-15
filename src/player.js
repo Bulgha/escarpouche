@@ -42,7 +42,7 @@ export class Player {
     // --- Visée à la souris ---
     const m = input.consumeMouse();
     this.yaw -= m.x * P.mouseSensitivity;
-    this.pitch -= m.y * P.mouseSensitivity;
+    this.pitch -= m.y * P.mouseSensitivity * (input.invertY ? -1 : 1); // option "Inverser l'axe Y"
     this.pitch = Math.max(-1.55, Math.min(1.55, this.pitch));
 
     // --- Direction voulue (ZQSD) ---

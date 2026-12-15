@@ -53,6 +53,7 @@
       </div>
 
       <p id="error" class="error"></p>
+      <label class="option"><input type="checkbox" id="opt-invert-y" /> Inverser l'axe Y de la souris</label>
       <p class="small">ZQSD : se déplacer · Espace : sauter · Souris : viser · Échap : pause</p>
     </div>
 
@@ -60,14 +61,13 @@
     <div id="pick" class="overlay hidden">
       <div class="pick-head">
         <h2 id="pick-title">Manche 1</h2>
-        <div id="pick-timer">10</div>
+        <div id="pick-timer">5</div>
       </div>
       <h3>Personnage</h3>
       <div id="pick-characters" class="cards"></div>
       <h3>Arme</h3>
       <div id="pick-weapons" class="cards"></div>
-      <button id="btn-ready">Prêt !</button>
-      <p class="small">Sans choix, tu gardes ton personnage et ton arme précédents.</p>
+      <p class="small">Ton choix est validé à la fin du compte à rebours. Sans choix, tu gardes ton personnage et ton arme précédents.</p>
     </div>
 
     <!-- Fin de partie -->
