@@ -6,7 +6,7 @@
 #   3. "skinning" : chaque sommet du maillage suit les os les plus proches ;
 #   4. pose "arme en main" (bras vers l'avant) appliquée comme pose de repos ;
 #   5. animations : Repos, Marche, Tir, Lancer ;
-#   6. export .glb dans public/models/.
+#   6. textures réduites à 1024 px au plus, puis export .glb dans public/models/.
 #
 # Utilisation (depuis le dossier du projet) :
 #   blender -b --factory-startup --python blender/animer_personnages.py -- <entrée.glb> <sortie.glb> <journal.txt> [dossier_rendus]
@@ -22,6 +22,7 @@ RENDER_DIR = argv[3] if len(argv) > 3 else None
 
 HEIGHT = 1.85   # taille du personnage dans le jeu (mètres)
 FPS = 30
+MAX_TEXTURE = 1024  # côté maximal des textures (en pixels) : économise la mémoire de la carte graphique
 LOG = []
 
 
@@ -413,6 +414,22 @@ def render_sheet(rig, acts, path):
     log('planche de contrôle :', path)
 
 
+# ---------------------------------------------------------------- textures
+def shrink_textures(body):
+    """Réduit les textures trop grandes (ex. la photo du visage en 2048 px → 1024 px).
+    Dans le jeu, un personnage n'occupe jamais assez de place à l'écran pour en profiter,
+    et chaque texture 2048 px coûte 4 fois plus de mémoire graphique qu'une 1024 px."""
+    images = {n.image for s in body.material_slots if s.material and s.material.use_nodes
+              for n in s.material.node_tree.nodes if n.type == 'TEX_IMAGE' and n.image}
+    for img in images:
+        w, h = img.size
+        if max(w, h) <= MAX_TEXTURE:
+            continue
+        k = MAX_TEXTURE / max(w, h)
+        img.scale(max(1, round(w * k)), max(1, round(h * k)))
+        log('texture réduite :', img.name, f'{w}x{h} ->', f'{img.size[0]}x{img.size[1]}')
+
+
 # ---------------------------------------------------------------- export
 def export(body, rig):
     bpy.ops.object.select_all(action='DESELECT')
@@ -452,6 +469,7 @@ def main():
     acts = build_actions(rig)
     if RENDER_DIR:
         render_sheet(rig, acts, os.path.join(RENDER_DIR, os.path.splitext(os.path.basename(DST))[0] + '_planche.png'))
+    shrink_textures(body)
     export(body, rig)
 
 

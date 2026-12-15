@@ -78,7 +78,8 @@ export class UI {
     const overlay = this.phase === 'pick' || this.phase === 'victory';
     this.menu.classList.toggle('hidden', this.locked || overlay || (this.inRound && !this.paused));
     $('click-hint').classList.toggle('show', this.inRound && !this.locked && !this.paused && !this.dead);
-    $('btn-play').textContent = this.inRound ? 'Reprendre' : 'Jouer';
+    // Pas de bouton "Jouer" dans le salon (la manche démarre toute seule) : seulement "Reprendre" en pause
+    $('btn-play').classList.toggle('hidden', !this.inRound);
   }
 
   // Salon : mode 1c1 (rien à choisir) ou 2c2 (deux équipes de deux, au choix)

@@ -24,16 +24,51 @@ const loaded = {}; // nom → { scene, animations }
 // Charge en arrière-plan tous les modèles présents. Ne bloque jamais le jeu.
 export function preloadModels() {
   const loader = new GLTFLoader();
-  for (const [name, file] of Object.entries(MODEL_FILES)) {
-    loader.load(BASE + file,
-      (gltf) => {
-        gltf.animations = gltf.animations.map(withoutStillTracks);
-        loaded[name] = gltf;
-        console.info(`Modèle chargé : ${file}`);
-      },
-      undefined,
-      () => { /* fichier absent : on garde la forme simple */ });
-  }
+  for (const [name, file] of Object.entries(MODEL_FILES)) loadModel(loader, name, file, 1);
+}
+
+function loadModel(loader, name, file, attempt) {
+  loader.load(BASE + file,
+    (gltf) => {
+      // Le navigateur refuse parfois de décoder les images (mémoire pleine, onglet caché) :
+      // le personnage serait gris. On recharge le modèle un peu plus tard, onglet affiché.
+      if (!hasAllTextures(gltf) && attempt < 5) {
+        console.warn(`Textures de ${file} non chargées, nouvel essai…`);
+        whenVisible(1500 * attempt, () => loadModel(loader, name, file, attempt + 1));
+        return;
+      }
+      gltf.animations = gltf.animations.map(withoutStillTracks);
+      loaded[name] = gltf;
+      console.info(`Modèle chargé : ${file}`);
+    },
+    undefined,
+    () => { /* fichier absent : on garde la forme simple */ });
+}
+
+// Vrai si chaque matériau qui doit avoir une image (texture) l'a bien reçue
+function hasAllTextures(gltf) {
+  const defs = gltf.parser.json.materials ?? [];
+  let ok = true;
+  gltf.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of [].concat(o.material)) {
+      const def = defs[gltf.parser.associations.get(m)?.materials];
+      if (def?.pbrMetallicRoughness?.baseColorTexture && !m.map) ok = false;
+    }
+  });
+  return ok;
+}
+
+// Lance fn après `ms` millisecondes, et seulement quand l'onglet est affiché
+function whenVisible(ms, fn) {
+  setTimeout(() => {
+    if (!document.hidden) return fn();
+    document.addEventListener('visibilitychange', function once() {
+      if (document.hidden) return;
+      document.removeEventListener('visibilitychange', once);
+      fn();
+    });
+  }, ms);
 }
 
 export const hasModel = (name) => !!loaded[name];

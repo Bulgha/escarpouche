@@ -22,11 +22,41 @@ import { teams, teamOf, membersOf } from './teams.js';
 preloadModels();
 
 // ---------- Rendu ----------
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+// Réglages sobres en mémoire graphique : avec plusieurs onglets du jeu ouverts sur le même PC
+// (pour tester le 2c2), la carte graphique peut saturer et le navigateur coupe l'affichage 3D.
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+} catch (e) {
+  // Le navigateur refuse la 3D (souvent après des plantages de la carte graphique) : on l'explique
+  const box = document.getElementById('gl-lost');
+  box.innerHTML = 'La 3D ne peut pas démarrer : le navigateur l\'a désactivée (mémoire graphique pleine).<br>' +
+    'Ferme les onglets du jeu, puis <b>ferme et relance complètement le navigateur</b>.';
+  box.classList.add('show');
+  document.getElementById('menu').classList.add('hidden');
+  throw e;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.setSize(innerWidth, innerHeight);
 renderer.shadowMap.enabled = true;
 document.body.prepend(renderer.domElement);
+
+// Onglet caché depuis 2 s : on rend sa mémoire graphique, on la reprend quand on revient dessus.
+// Ainsi seul l'onglet affiché occupe la carte graphique (le jeu, lui, continue de tourner).
+let releasedGPU = false, hideTimer = null;
+document.addEventListener('visibilitychange', () => {
+  clearTimeout(hideTimer);
+  if (document.hidden) {
+    hideTimer = setTimeout(() => {
+      if (!document.hidden || renderer.getContext().isContextLost()) return;
+      releasedGPU = true;
+      renderer.forceContextLoss();
+    }, 2000);
+  } else if (releasedGPU) {
+    releasedGPU = false;
+    renderer.forceContextRestore();
+  }
+});
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x202830);
@@ -48,7 +78,7 @@ scene.add(new THREE.HemisphereLight(0xffffff, 0x667788, 1.6));
 const sun = new THREE.DirectionalLight(0xffffff, 1.4);
 sun.position.set(6, 12, 4);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16 });
 scene.add(sun);
 
@@ -237,6 +267,8 @@ function spectate() {
 
 // ---------- Boucle de jeu ----------
 const debug = document.getElementById('debug');
+const glLostBox = document.getElementById('gl-lost');
+let glLostFor = 0;
 const clock = new THREE.Clock();
 let fpsTimer = 0, frames = 0;
 
@@ -264,6 +296,10 @@ function loop() {
   });
 
   renderer.render(scene, camera);
+
+  // Affichage 3D coupé par le navigateur (mémoire graphique pleine) et pas revenu : on le dit
+  glLostFor = renderer.getContext().isContextLost() ? glLostFor + dt : 0;
+  glLostBox.classList.toggle('show', glLostFor > 3);
 
   frames++;
   fpsTimer += dt;

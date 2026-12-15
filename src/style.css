@@ -258,3 +258,21 @@ input {
   pointer-events: none;
 }
 #click-hint.show { display: block; }
+
+/* Affichage 3D coupé par le navigateur (mémoire graphique pleine) */
+#gl-lost {
+  position: fixed;
+  left: 50%;
+  top: 40%;
+  transform: translateX(-50%);
+  max-width: 520px;
+  padding: 16px 22px;
+  border-radius: 10px;
+  background: rgba(10, 15, 25, 0.92);
+  color: #fff;
+  text-align: center;
+  line-height: 1.5;
+  z-index: 1000;
+  display: none;
+}
+#gl-lost.show { display: block; }
