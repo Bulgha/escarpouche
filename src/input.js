@@ -1,0 +1,61 @@
+// Clavier + souris.
+// On utilise event.code = position PHYSIQUE de la touche.
+// Sur un clavier AZERTY : Z = "KeyW", Q = "KeyA", S = "KeyS", D = "KeyD",
+// A = "KeyQ" (capacité 1), E = "KeyE" (capacité 2).
+
+export const KEYS = {
+  forward: 'KeyW',   // Z en AZERTY
+  left: 'KeyA',      // Q en AZERTY
+  back: 'KeyS',      // S
+  right: 'KeyD',     // D
+  jump: 'Space',
+  ability1: 'KeyQ',  // A en AZERTY
+  ability2: 'KeyE',  // E
+};
+
+export class Input {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.down = new Set();
+    this.mouseDX = 0;
+    this.mouseDY = 0;
+    this.mouseDown = false;
+    this.locked = false;
+
+    addEventListener('keydown', (e) => {
+      if (!this.locked) return;
+      this.down.add(e.code);
+      if (e.code === 'Space') e.preventDefault();
+    });
+    addEventListener('keyup', (e) => this.down.delete(e.code));
+    addEventListener('blur', () => this.down.clear());
+
+    addEventListener('mousemove', (e) => {
+      if (!this.locked) return;
+      this.mouseDX += e.movementX;
+      this.mouseDY += e.movementY;
+    });
+    addEventListener('mousedown', (e) => { if (this.locked && e.button === 0) this.mouseDown = true; });
+    addEventListener('mouseup', (e) => { if (e.button === 0) this.mouseDown = false; });
+
+    document.addEventListener('pointerlockchange', () => {
+      this.locked = document.pointerLockElement === this.canvas;
+      if (!this.locked) { this.down.clear(); this.mouseDown = false; }
+      this.onLockChange?.(this.locked);
+    });
+  }
+
+  lock() {
+    // Certains navigateurs intégrés refusent la capture de la souris : on l'ignore sans planter
+    Promise.resolve(this.canvas.requestPointerLock()).catch((e) => console.warn('Pointer lock refusé :', e.message));
+  }
+
+  isDown(action) { return this.down.has(KEYS[action]); }
+
+  // Récupère le mouvement de souris accumulé depuis la dernière image
+  consumeMouse() {
+    const d = { x: this.mouseDX, y: this.mouseDY };
+    this.mouseDX = this.mouseDY = 0;
+    return d;
+  }
+}

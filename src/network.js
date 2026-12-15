@@ -1,0 +1,115 @@
+// Réseau pair-à-pair avec PeerJS.
+//
+// Organisation "en étoile" : l'HÔTE est au centre, chaque invité est connecté à lui.
+// - En 1v1 : un seul invité.
+// - En 2v2 (plus tard) : trois invités ; l'hôte relaie les messages entre eux.
+// L'hôte fait autorité (vie, dégâts, score) : ce sera branché à l'étape 3.
+//
+// Messages échangés (objets JSON avec un champ "t" = type) :
+//   welcome { id, slot }     hôte → invité : ton identifiant et ton point d'apparition
+//   state   { id, p:[x,y,z], yaw, pitch }  position d'un joueur (20 fois par seconde)
+//   leave   { id }           un joueur est parti
+
+import Peer from 'peerjs';
+import { CONFIG } from './config.js';
+
+const PREFIX = 'escarpouche-';                 // évite les collisions avec d'autres applis PeerJS
+const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // sans 0/O ni 1/I pour éviter les confusions
+
+function randomCode(n = 5) {
+  let s = '';
+  for (let i = 0; i < n; i++) s += ALPHABET[Math.floor(Math.random() * ALPHABET.length)];
+  return s;
+}
+
+export class Network {
+  constructor() {
+    this.peer = null;
+    this.isHost = false;
+    this.myId = null;          // identifiant de joueur dans la partie ("p0", "p1"…)
+    this.conns = new Map();    // côté hôte : id joueur → connexion ; côté invité : 'host' → connexion
+    this.nextSlot = 1;
+    // Fonctions à brancher depuis main.js
+    this.onWelcome = () => {};
+    this.onMessage = () => {};
+    this.onStatus = () => {};
+  }
+
+  // Crée la partie et renvoie (via onStatus) le code à donner à l'ami
+  host() {
+    this.isHost = true;
+    this.myId = 'p0';
+    const code = randomCode();
+    this.peer = new Peer(PREFIX + code);
+    this.peer.on('open', () => {
+      this.onStatus('hosting', code);
+      this.onWelcome({ id: 'p0', slot: 0 });
+    });
+    this.peer.on('connection', (conn) => this.acceptGuest(conn));
+    this.peer.on('error', (e) => {
+      // Code déjà pris (très rare) : on en tire un autre
+      if (e.type === 'unavailable-id') { this.peer.destroy(); this.host(); return; }
+      this.onStatus('error', e.type);
+    });
+  }
+
+  acceptGuest(conn) {
+    if (this.conns.size >= CONFIG.match.maxPlayers - 1) {
+      conn.on('open', () => { conn.send({ t: 'full' }); setTimeout(() => conn.close(), 500); });
+      return;
+    }
+    const slot = this.nextSlot++;
+    const id = 'p' + slot;
+    conn.on('open', () => {
+      this.conns.set(id, conn);
+      conn.send({ t: 'welcome', id, slot });
+      this.onStatus('connected');
+    });
+    conn.on('data', (msg) => {
+      msg.id = id; // l'hôte ne fait pas confiance à l'id envoyé par l'invité
+      this.onMessage(msg);
+      this.relay(msg, id);
+    });
+    conn.on('close', () => {
+      this.conns.delete(id);
+      this.onMessage({ t: 'leave', id });
+      this.relay({ t: 'leave', id }, id);
+      this.onStatus('opponent-left');
+    });
+  }
+
+  // Rejoint une partie avec le code donné par l'hôte
+  join(code) {
+    this.isHost = false;
+    this.peer = new Peer();
+    this.peer.on('open', () => {
+      const conn = this.peer.connect(PREFIX + code.trim().toUpperCase(), { reliable: true });
+      const timeout = setTimeout(() => this.onStatus('error', 'introuvable'), 8000);
+      conn.on('open', () => {
+        clearTimeout(timeout);
+        this.conns.set('host', conn);
+        this.onStatus('connected');
+      });
+      conn.on('data', (msg) => {
+        if (msg.t === 'welcome') { this.myId = msg.id; this.onWelcome(msg); return; }
+        if (msg.t === 'full') { this.onStatus('error', 'partie pleine'); return; }
+        this.onMessage(msg);
+      });
+      conn.on('close', () => this.onStatus('opponent-left'));
+    });
+    this.peer.on('error', (e) => this.onStatus('error', e.type === 'peer-unavailable' ? 'introuvable' : e.type));
+  }
+
+  // Envoie un message à tout le monde (hôte → tous les invités, invité → hôte)
+  send(msg) {
+    msg.id = this.myId;
+    for (const conn of this.conns.values()) if (conn.open) conn.send(msg);
+  }
+
+  // Côté hôte : renvoie le message d'un invité aux autres invités (utile en 2v2)
+  relay(msg, fromId) {
+    for (const [id, conn] of this.conns) if (id !== fromId && conn.open) conn.send(msg);
+  }
+
+  get connected() { return this.conns.size > 0; }
+}

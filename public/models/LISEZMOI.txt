@@ -1,0 +1,12 @@
+Dépose ici tes modèles 3D au format .glb (exportables depuis Blender : Fichier > Exporter > glTF 2.0, format "glb").
+Le jeu les utilise automatiquement à la place des formes simples. Noms attendus :
+
+  hugues.glb       personnage Hugues      (debout, regarde vers l'avant)
+  arthur.glb       personnage Arthur
+  gaspouille.glb   personnage Gaspouille
+  generateur.glb   générateur de tension de Hugues
+  pince.glb        pince de Hugues        (Pince3D.step converti en .glb, pointe vers l'avant)
+  bouclier.glb     bouclier de Gaspouille
+
+La taille n'a pas d'importance : le jeu met chaque modèle à la bonne échelle.
+Recharge la page après avoir ajouté un fichier.

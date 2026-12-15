@@ -1,0 +1,15 @@
+node_modules
+dist
+
+# Réglages locaux de l'éditeur / de Claude
+.claude
+
+# Fichiers d'origine (gardés sur ton PC, pas publiés) :
+# les copies utilisées par le jeu sont dans public/assets/
+/Arthur.jpeg
+/Gaspouille.jpeg
+/Hugues.jpeg
+/Générateur_tension.jpeg
+/Pince.png
+/Pince3D.step
+/prompt_claude_code.md

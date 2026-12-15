@@ -1,0 +1,221 @@
+// Sons simples, fabriqués par le code (Web Audio) : aucun fichier audio nécessaire.
+// Les sons qui ont une position sont plus faibles de loin et placés à gauche/droite.
+//
+// Utilisation : sfx.play('slingshot', position)   (position facultative)
+// Le navigateur n'autorise le son qu'après un premier clic : c'est géré automatiquement.
+
+import * as THREE from 'three';
+import { CONFIG } from './config.js';
+
+class Sfx {
+  init(camera) {
+    this.camera = camera;
+    this.ctx = null;
+    this.hums = new Set();
+    const unlock = () => this.unlock();
+    addEventListener('pointerdown', unlock);
+    addEventListener('keydown', unlock);
+    // M : couper / remettre le son
+    addEventListener('keydown', (e) => { if (e.code === 'Semicolon' || e.key === 'm' || e.key === 'M') this.toggleMute(); });
+  }
+
+  unlock() {
+    if (!this.ctx) {
+      this.ctx = new AudioContext();
+      this.master = this.ctx.createGain();
+      this.master.gain.value = CONFIG.audio.volume;
+      this.master.connect(this.ctx.destination);
+      this.noiseBuffer = this.makeNoise();
+    }
+    if (this.ctx.state === 'suspended') this.ctx.resume();
+  }
+
+  toggleMute() {
+    if (!this.master) return;
+    this.muted = !this.muted;
+    this.master.gain.value = this.muted ? 0 : CONFIG.audio.volume;
+  }
+
+  makeNoise() {
+    const len = this.ctx.sampleRate;
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    return buf;
+  }
+
+  // Sortie d'un son : volume selon la distance + gauche/droite
+  output(pos, vol = 1) {
+    const g = this.ctx.createGain();
+    const pan = this.ctx.createStereoPanner();
+    this.place(g, pan, pos, vol);
+    g.connect(pan).connect(this.master);
+    return g;
+  }
+
+  place(g, pan, pos, vol) {
+    let gain = vol, p = 0;
+    if (pos && this.camera) {
+      const d = pos.distanceTo(this.camera.position);
+      gain = vol / (1 + d * CONFIG.audio.falloff);
+      const local = this.camera.worldToLocal(pos.clone());
+      p = THREE.MathUtils.clamp(local.x / (Math.abs(local.z) + Math.abs(local.x) + 1), -0.8, 0.8);
+    }
+    g.gain.value = gain;
+    pan.pan.value = p;
+  }
+
+  // Note simple (bip, sweep…)
+  tone(freq, dur, { type = 'sine', to = freq, vol = 0.3, delay = 0, pos = null, attack = 0.005 } = {}) {
+    const t = this.ctx.currentTime + delay;
+    const osc = this.ctx.createOscillator();
+    const env = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + dur);
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime(1, t + attack);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    osc.connect(env).connect(this.output(pos, vol));
+    osc.start(t);
+    osc.stop(t + dur + 0.05);
+  }
+
+  // Bruit filtré (souffle, impact, explosion…)
+  noise(dur, { filter = 'lowpass', freq = 1000, to = freq, q = 1, vol = 0.3, delay = 0, pos = null, attack = 0.005 } = {}) {
+    const t = this.ctx.currentTime + delay;
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = true;
+    const f = this.ctx.createBiquadFilter();
+    f.type = filter;
+    f.Q.value = q;
+    f.frequency.setValueAtTime(freq, t);
+    f.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + dur);
+    const env = this.ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime(1, t + attack);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f).connect(env).connect(this.output(pos, vol));
+    src.start(t, Math.random() * 0.5);
+    src.stop(t + dur + 0.05);
+  }
+
+  play(name, pos = null) {
+    if (!this.ctx || this.ctx.state !== 'running') return;
+    const o = { pos };
+    switch (name) {
+      // Armes
+      case 'slingshot':
+        this.noise(0.12, { ...o, filter: 'bandpass', freq: 900, to: 200, vol: 0.6 });
+        this.tone(180, 0.1, { ...o, type: 'square', to: 70, vol: 0.15 });
+        break;
+      case 'blowgun':
+        this.noise(0.09, { ...o, filter: 'highpass', freq: 1800, to: 3000, vol: 0.5 });
+        break;
+      case 'boomerang':
+        this.noise(0.4, { ...o, filter: 'bandpass', freq: 300, to: 1400, q: 3, vol: 0.5, attack: 0.1 });
+        break;
+      case 'pince':
+        this.tone(2600, 0.04, { ...o, type: 'square', vol: 0.12 });
+        this.tone(2400, 0.04, { ...o, type: 'square', vol: 0.12, delay: 0.09 });
+        this.tone(2600, 0.04, { ...o, type: 'square', vol: 0.12, delay: 0.18 });
+        break;
+      case 'impact':
+        this.noise(0.07, { ...o, freq: 700, to: 200, vol: 0.35 });
+        break;
+      // Retours de combat
+      case 'hit':
+        this.tone(1300, 0.06, { vol: 0.25 });
+        break;
+      case 'kill':
+        this.tone(880, 0.08, { vol: 0.3 });
+        this.tone(1320, 0.2, { vol: 0.3, delay: 0.08 });
+        break;
+      case 'hurt':
+        this.tone(160, 0.15, { type: 'sawtooth', to: 70, vol: 0.2 });
+        this.noise(0.1, { freq: 400, vol: 0.3 });
+        break;
+      case 'death':
+        this.tone(420, 0.7, { type: 'sawtooth', to: 60, vol: 0.25 });
+        break;
+      // Capacités
+      case 'place':
+        this.noise(0.18, { ...o, freq: 300, to: 80, vol: 0.8 });
+        this.tone(90, 0.25, { ...o, to: 50, vol: 0.5 });
+        break;
+      case 'marker':
+        for (let i = 0; i < 3; i++) this.tone(1000, 0.07, { ...o, type: 'square', vol: 0.12, delay: i * 0.15 });
+        break;
+      case 'plane':
+        this.tone(70, 1.6, { ...o, type: 'sawtooth', to: 120, vol: 0.3, attack: 0.5 });
+        this.noise(1.6, { ...o, freq: 400, vol: 0.2, attack: 0.5 });
+        break;
+      case 'explosion':
+        this.noise(1.3, { ...o, freq: 900, to: 60, vol: 1.6 });
+        this.tone(70, 0.9, { ...o, to: 28, vol: 1.0 });
+        break;
+      case 'hair':
+        this.noise(0.6, { ...o, filter: 'bandpass', freq: 2500, to: 4000, q: 0.7, vol: 0.4, attack: 0.25 });
+        break;
+      case 'pop':
+        this.tone(300, 0.09, { ...o, to: 900, vol: 0.3 });
+        break;
+      case 'shield':
+        this.tone(300, 0.3, { ...o, type: 'triangle', to: 700, vol: 0.3 });
+        break;
+      case 'block':
+        this.tone(2000, 0.18, { ...o, type: 'triangle', vol: 0.25 });
+        this.tone(3100, 0.12, { ...o, type: 'triangle', vol: 0.15 });
+        break;
+      // Manches
+      case 'tick':
+        this.tone(800, 0.05, { vol: 0.15 });
+        break;
+      case 'go':
+        this.tone(660, 0.12, { vol: 0.25 });
+        this.tone(880, 0.12, { vol: 0.25, delay: 0.14 });
+        this.tone(1320, 0.3, { vol: 0.25, delay: 0.28 });
+        break;
+      case 'victory':
+        [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.3, { type: 'triangle', vol: 0.3, delay: i * 0.13 }));
+        break;
+      case 'defeat':
+        [392, 330, 262].forEach((f, i) => this.tone(f, 0.45, { type: 'triangle', vol: 0.3, delay: i * 0.22 }));
+        break;
+    }
+  }
+
+  // Bourdonnement continu (générateur) : renvoie un objet à arrêter avec .stop()
+  hum(pos) {
+    const handle = { pos, stop: () => {} };
+    if (!this.ctx || this.ctx.state !== 'running') return handle;
+    const osc = this.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = 100;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'lowpass'; f.frequency.value = 500;
+    const trem = this.ctx.createGain();
+    const lfo = this.ctx.createOscillator();
+    lfo.frequency.value = 8;
+    const lfoGain = this.ctx.createGain();
+    lfoGain.gain.value = 0.4;
+    lfo.connect(lfoGain).connect(trem.gain);
+    trem.gain.value = 0.6;
+    const g = this.ctx.createGain();
+    const pan = this.ctx.createStereoPanner();
+    osc.connect(f).connect(trem).connect(g).connect(pan).connect(this.master);
+    osc.start(); lfo.start();
+    handle.g = g; handle.pan = pan;
+    handle.stop = () => { osc.stop(); lfo.stop(); g.disconnect(); this.hums.delete(handle); };
+    this.hums.add(handle);
+    return handle;
+  }
+
+  // Met à jour le volume des sons continus selon notre position
+  update() {
+    for (const h of this.hums) this.place(h.g, h.pan, h.pos, 0.15);
+  }
+}
+
+export const sfx = new Sfx();

@@ -1,0 +1,110 @@
+// Le joueur local : déplacement, saut, gravité, collisions, caméra.
+
+import * as THREE from 'three';
+import { CONFIG } from './config.js';
+
+const P = CONFIG.player;
+const EPS = 1e-4;
+export const NO_INPUT = { isDown: () => false, consumeMouse: () => ({ x: 0, y: 0 }) };
+
+// Chevauchement strict : se toucher (ex. être debout sur une paillasse) ne compte pas
+function overlaps(a, b) {
+  return a.min.x < b.max.x - EPS && a.max.x > b.min.x + EPS &&
+         a.min.y < b.max.y - EPS && a.max.y > b.min.y + EPS &&
+         a.min.z < b.max.z - EPS && a.max.z > b.min.z + EPS;
+}
+
+export class Player {
+  constructor(camera, colliders, spawn) {
+    this.camera = camera;
+    this.colliders = colliders;
+    this.position = new THREE.Vector3(); // position des PIEDS
+    this.velocity = new THREE.Vector3();
+    this.yaw = 0;   // rotation gauche/droite
+    this.pitch = 0; // rotation haut/bas
+    this.onGround = false;
+    this.health = P.maxHealth;
+    camera.rotation.order = 'YXZ';
+    this.respawn(spawn);
+  }
+
+  respawn(spawn) {
+    this.position.set(spawn.x, 0, spawn.z);
+    this.velocity.set(0, 0, 0);
+    this.yaw = spawn.yaw;
+    this.pitch = 0;
+    this.health = P.maxHealth;
+    this.alive = true;
+  }
+
+  update(dt, input) {
+    if (!this.alive) input = NO_INPUT; // un joueur éliminé ne bouge plus
+    // --- Visée à la souris ---
+    const m = input.consumeMouse();
+    this.yaw -= m.x * P.mouseSensitivity;
+    this.pitch -= m.y * P.mouseSensitivity;
+    this.pitch = Math.max(-1.55, Math.min(1.55, this.pitch));
+
+    // --- Direction voulue (ZQSD) ---
+    const fwd = (input.isDown('forward') ? 1 : 0) - (input.isDown('back') ? 1 : 0);
+    const side = (input.isDown('right') ? 1 : 0) - (input.isDown('left') ? 1 : 0);
+    const wish = new THREE.Vector3(side, 0, -fwd);
+    if (wish.lengthSq() > 0) wish.normalize();
+    wish.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw).multiplyScalar(P.walkSpeed);
+
+    // Au sol : réponse immédiate (nerveux). En l'air : contrôle partiel.
+    const k = this.onGround ? 1 : Math.min(1, P.airControl * dt * 10);
+    this.velocity.x += (wish.x - this.velocity.x) * k;
+    this.velocity.z += (wish.z - this.velocity.z) * k;
+
+    // --- Saut + gravité ---
+    if (this.onGround && input.isDown('jump')) {
+      this.velocity.y = P.jumpSpeed;
+      this.onGround = false;
+    }
+    this.velocity.y -= P.gravity * dt;
+
+    // --- Déplacement axe par axe, avec collisions ---
+    this.moveAxis('x', this.velocity.x * dt);
+    this.moveAxis('z', this.velocity.z * dt);
+    this.onGround = false;
+    this.moveAxis('y', this.velocity.y * dt);
+    if (this.position.y <= 0) {
+      this.position.y = 0;
+      this.velocity.y = 0;
+      this.onGround = true;
+    }
+
+    // --- Caméra ---
+    this.camera.position.set(this.position.x, this.position.y + P.eyeHeight, this.position.z);
+    this.camera.rotation.set(this.pitch, this.yaw, 0);
+  }
+
+  // Boîte de collision du joueur à sa position actuelle
+  bounds(out = new THREE.Box3()) {
+    const r = P.radius;
+    out.min.set(this.position.x - r, this.position.y, this.position.z - r);
+    out.max.set(this.position.x + r, this.position.y + P.height, this.position.z + r);
+    return out;
+  }
+
+  moveAxis(axis, amount) {
+    if (amount === 0) return;
+    this.position[axis] += amount;
+    const b = this.bounds();
+    for (const c of this.colliders) {
+      if (!overlaps(b, c)) continue;
+      // On recule juste ce qu'il faut pour ne plus toucher l'obstacle
+      if (axis === 'y') {
+        if (amount < 0) { this.position.y = c.max.y; this.onGround = true; }
+        else this.position.y = c.min.y - P.height;
+        this.velocity.y = 0;
+      } else {
+        const r = P.radius + 0.001;
+        this.position[axis] = amount > 0 ? c.min[axis] - r : c.max[axis] + r;
+        this.velocity[axis] = 0;
+      }
+      this.bounds(b);
+    }
+  }
+}
