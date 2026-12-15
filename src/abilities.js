@@ -13,6 +13,7 @@ import { RemotePlayer } from './remotePlayer.js';
 import { getModel } from './models.js';
 import { sfx } from './audio.js';
 import { particles } from './effects.js';
+import { sameTeam } from './teams.js';
 
 const H = CONFIG.characters.hugues;
 const A = CONFIG.characters.arthur;
@@ -106,7 +107,7 @@ export class Abilities {
     if (this.isAuthority() && this.canAct()) {
       for (const [cid, c] of this.clones) {
         for (const p of this.combat.projectiles.values()) {
-          if (p.owner === c.owner || p.dead || !p.hitsPlayer(c.position)) continue;
+          if (sameTeam(p.owner, c.owner) || p.dead || !p.hitsPlayer(c.position)) continue;
           this.broadcast({ t: 'ability', a: 'cloneHit', cid, pid: p.pid });
           break;
         }
@@ -390,7 +391,7 @@ class Generator {
     this.tickTimer -= G.tickInterval;
 
     for (const id of combat.allPlayerIds()) {
-      if (id === this.owner) continue; // (2v2 plus tard : ignorer aussi les coéquipiers)
+      if (sameTeam(id, this.owner)) continue; // ni le poseur, ni ses coéquipiers
       const p = combat.positionOf(id);
       if (!p) continue;
       const rel = p.clone().sub(this.pos);
@@ -512,7 +513,7 @@ class Airstrike {
   applyDamage(combat) {
     const S = A.airstrike;
     for (const id of combat.allPlayerIds()) {
-      if (id === this.owner) continue; // pas de dégâts sur soi (2v2 : ni sur les coéquipiers)
+      if (sameTeam(id, this.owner)) continue; // pas de dégâts sur soi ni sur ses coéquipiers
       const p = combat.positionOf(id);
       if (!p) continue;
       const dx = p.x - this.pos.x, dz = p.z - this.pos.z;
@@ -697,7 +698,7 @@ class Shield {
 
   // Le projectile a-t-il traversé le bouclier pendant cette image ?
   blocks(p) {
-    if (!this.group.visible || p.owner === this.owner) return false;
+    if (!this.group.visible || sameTeam(p.owner, this.owner)) return false; // les tirs alliés passent
     const S = G.shield;
     const d0 = p.prev.clone().sub(this.center).dot(this.normal);
     const d1 = p.pos.clone().sub(this.center).dot(this.normal);

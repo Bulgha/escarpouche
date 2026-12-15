@@ -1,18 +1,20 @@
-// Un joueur distant (l'adversaire) : son avatar 3D et l'interpolation de ses positions.
+// Un joueur distant (adversaire ou coéquipier) : son avatar 3D et l'interpolation de ses positions.
 //
 // Interpolation : on garde les dernières positions reçues avec leur heure d'arrivée,
-// et on affiche l'adversaire "dans le passé" (100 ms) en glissant en douceur
+// et on affiche le joueur "dans le passé" (100 ms) en glissant en douceur
 // entre deux positions reçues. Résultat : mouvement fluide même si le réseau saccade.
 
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { CHARACTERS } from './characters.js';
-import { buildAvatar, animateAvatar } from './avatar.js';
+import { hasModel } from './models.js';
+import { buildAvatar, animateAvatar, setAvatarWeapon, setAvatarWeaponVisible, playShot } from './avatar.js';
 
 export class RemotePlayer {
-  constructor(scene, id, characterKey) {
+  constructor(scene, id, characterKey, weapon = 'slingshot') {
     this.id = id;
     this.scene = scene;
+    this.weapon = weapon;
     this.buffer = []; // { time, pos: Vector3, yaw, pitch }
     this.alive = true;
     this.group = new THREE.Group();
@@ -24,19 +26,44 @@ export class RemotePlayer {
   // Change l'apparence si le joueur a choisi un autre personnage
   setCharacter(characterKey) {
     if (characterKey === this.character || !CHARACTERS[characterKey]) return;
-    this.group.clear();
     this.buildAvatar(characterKey);
   }
 
   buildAvatar(characterKey) {
+    if (this.parts) this.group.remove(this.parts.root);
     this.character = characterKey;
-    this.parts = buildAvatar(characterKey);
+    this.parts = buildAvatar(characterKey, this.weapon);
     this.group.add(this.parts.root);
+    if (this.marker) this.group.add(this.marker);
+  }
+
+  setWeapon(weapon) {
+    this.weapon = weapon;
+    setAvatarWeapon(this.parts, weapon);
+    setAvatarWeaponVisible(this.parts, true);
+  }
+
+  // Animation de tir quand ce joueur tire (le boomerang quitte la main jusqu'à son retour)
+  playShot(weapon) {
+    const thrown = weapon === 'boomerang' || weapon === 'pince';
+    playShot(this.parts, thrown ? 'throw' : 'shoot');
+    if (weapon === 'boomerang') setTimeout(() => setAvatarWeaponVisible(this.parts, false), 250);
+  }
+  weaponBack() { setAvatarWeaponVisible(this.parts, true); }
+
+  // Petit repère au-dessus de la tête, à la couleur de l'équipe (2v2), ou null pour l'enlever
+  setMarker(color) {
+    if (this.marker) { this.group.remove(this.marker); this.marker = null; }
+    if (color == null) return;
+    this.marker = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.2, 4).rotateX(Math.PI),
+      new THREE.MeshBasicMaterial({ color }));
+    this.marker.position.y = 2.15;
+    this.group.add(this.marker);
   }
 
   // Animation de marche (utilisée aussi par le clone de Gaspouille)
-  animate(dt, speed, pitch = 0) {
-    animateAvatar(this.parts, dt, speed, pitch);
+  animate(dt, speed, pitch = 0, dir = 1) {
+    animateAvatar(this.parts, dt, speed, pitch, dir);
   }
 
   // Appelé à chaque message "state" reçu
@@ -59,10 +86,14 @@ export class RemotePlayer {
   setAlive(v) {
     this.alive = v;
     this.group.visible = v && this.buffer.length > 0;
-    if (v) this.buffer = []; // évite de "glisser" depuis l'endroit de la mort jusqu'au spawn
+    if (v) { this.buffer = []; this.weaponBack(); } // évite de "glisser" depuis l'endroit de la mort jusqu'au spawn
   }
 
   update(dt = 1 / 60) {
+    // Le modèle animé vient de finir de charger : on remplace la forme simple
+    if (this.parts.simple && hasModel(this.character)) this.buildAvatar(this.character);
+    if (this.marker) this.marker.rotation.y += dt * 2;
+
     const b = this.buffer;
     if (b.length === 0) return;
     const before = this.group.position.clone();
@@ -78,12 +109,16 @@ export class RemotePlayer {
     const k = span > 0 ? (renderTime - a.time) / span : 1;
 
     this.group.position.lerpVectors(a.pos, c.pos, k);
-    this.group.rotation.y = lerpAngle(a.yaw, c.yaw, k);
-    // Vitesse au sol (pour animer la marche)
-    const moved = Math.hypot(this.group.position.x - before.x, this.group.position.z - before.z);
+    const yaw = lerpAngle(a.yaw, c.yaw, k);
+    this.group.rotation.y = yaw;
+    // Vitesse au sol (pour animer la marche) et sens : on recule si on va à l'opposé du regard
+    const dx = this.group.position.x - before.x, dz = this.group.position.z - before.z;
+    const moved = Math.hypot(dx, dz);
     const speed = dt > 0 ? Math.min(12, moved / dt) : 0;
     this.speed = (this.speed ?? 0) * 0.8 + speed * 0.2;
-    this.animate(dt, this.speed, a.pitch + (c.pitch - a.pitch) * k);
+    const forward = -Math.sin(yaw) * dx - Math.cos(yaw) * dz;
+    if (moved > 1e-4) this.dir = forward < -0.3 * moved ? -1 : 1;
+    this.animate(dt, this.speed, a.pitch + (c.pitch - a.pitch) * k, this.dir ?? 1);
   }
 
   dispose() {

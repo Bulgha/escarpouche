@@ -16,6 +16,7 @@ import { Viewmodel } from './viewmodel.js';
 import { preloadModels } from './models.js';
 import { particles } from './effects.js';
 import { sfx } from './audio.js';
+import { teams, teamOf, membersOf } from './teams.js';
 
 // Modèles .glb facultatifs (public/models/) : chargés en arrière-plan
 preloadModels();
@@ -54,22 +55,35 @@ scene.add(sun);
 // ---------- Carte + joueur ----------
 const arena = buildArena(scene);
 const input = new Input(renderer.domElement);
-const player = new Player(camera, arena.colliders, CONFIG.arena.spawns[0]);
+const player = new Player(camera, arena.colliders, CONFIG.arena.spawns.A[0]);
 
-// Point d'apparition d'un joueur selon son numéro ("p0" → 0, "p1" → 1…)
-const spawnFor = (id) => CONFIG.arena.spawns[parseInt(id.slice(1)) % CONFIG.arena.spawns.length];
+// Point d'apparition d'un joueur : selon son équipe (et, en 2c2, sa place dans l'équipe)
+function spawnFor(id) {
+  const team = teamOf(id) ?? 'A';
+  if (match.mode !== '2v2') return CONFIG.arena.spawns[team][0];
+  const mates = membersOf(team).sort();
+  return CONFIG.arena.spawns[team][1 + Math.max(0, mates.indexOf(id)) % 2];
+}
 
 // ---------- Réseau ----------
 const net = new Network();
 const remotes = new Map(); // id → RemotePlayer
 
 function getRemote(id) {
-  if (!remotes.has(id)) remotes.set(id, new RemotePlayer(scene, id, DEFAULT_CHARACTER));
+  if (!remotes.has(id)) {
+    const r = new RemotePlayer(scene, id, DEFAULT_CHARACTER);
+    remotes.set(id, r);
+    match.decorate(id, r); // personnage, arme et équipe déjà connus
+  }
   return remotes.get(id);
 }
 
-net.onWelcome = ({ id }) => player.respawn(spawnFor(id));
+net.onWelcome = ({ id, mode }) => {
+  if (mode) match.mode = mode;
+  player.respawn(spawnFor(id));
+};
 
+const MATCH_MESSAGES = ['phase', 'pick', 'rematch', 'lobby', 'team'];
 net.onMessage = (msg) => {
   if (msg.id === net.myId) return;
   if (msg.t === 'state') return getRemote(msg.id).pushState(msg);
@@ -78,26 +92,39 @@ net.onMessage = (msg) => {
     remotes.delete(msg.id);
     return;
   }
-  if (msg.t === 'phase' || msg.t === 'pick' || msg.t === 'rematch') return match.handleMessage(msg);
+  if (MATCH_MESSAGES.includes(msg.t)) return match.handleMessage(msg);
   if (msg.t === 'ability') return abilities.handleMessage(msg);
   combat.handleMessage(msg); // fire, hit, kill
 };
 
 net.onStatus = (status, info) => {
+  const duo = net.mode === '2v2';
   switch (status) {
     case 'hosting':
-      ui.showInGame(`Donne ce code à ton ami :<br><b>${info}</b><br>En attente de l'adversaire…`);
-      ui.setNetStatus(`Hôte · code ${info} · en attente`);
+      ui.setCode(info);
+      ui.showInGame(duo ? '' : `Donne ce code à ton ami :<br><b>${info}</b><br>En attente de l'adversaire…`);
+      ui.setNetStatus(`Hôte · ${duo ? '2c2' : '1c1'} · code ${info}`);
+      match.broadcastLobby();
       break;
     case 'connected':
-      ui.setLobbyMessage('Adversaire connecté !');
-      ui.setNetStatus(net.isHost ? 'Hôte · adversaire connecté' : 'Connecté à l\'hôte');
-      match.tryStart(); // l'hôte lance la première manche
+      if (net.isHost) {
+        ui.setNetStatus(`Hôte · ${duo ? '2c2' : '1c1'} · ${net.conns.size + 1} joueur(s)`);
+        if (!duo) ui.setLobbyMessage('Adversaire connecté !');
+        match.playerJoined(info); // 1c1 : la première manche démarre ; 2c2 : place dans le salon
+      } else {
+        ui.setLobbyMessage('Connecté !');
+        ui.setNetStatus('Connecté à l\'hôte');
+      }
       break;
     case 'opponent-left':
-      ui.setLobbyMessage('L\'adversaire s\'est déconnecté.');
-      ui.setNetStatus('Adversaire déconnecté');
-      match.playerLeft();
+      if (net.isHost) {
+        ui.setNetStatus(`Hôte · un joueur est parti`);
+        if (!duo) ui.setLobbyMessage('L\'adversaire s\'est déconnecté.');
+        match.playerLeft(info);
+      } else {
+        ui.setLobbyMessage('L\'hôte a quitté la partie.');
+        ui.setNetStatus('Hôte déconnecté');
+      }
       break;
     case 'error':
       ui.error(info === 'introuvable'
@@ -129,6 +156,8 @@ let dummy = null;
 function startSolo() {
   solo = true;
   net.myId = 'p0';
+  match.setMode('1v1');
+  teams.set('p1', 'B');
   player.respawn(spawnFor('p0'));
   dummy = getRemote('p1');
   match.tryStart();
@@ -141,15 +170,32 @@ function updateDummy(t) {
 
 // ---------- Menu ----------
 const ui = new UI({
-  onHost: () => { ui.error(''); ui.showInGame('Création de la partie…'); net.host(); },
+  onHost: (mode) => {
+    ui.error('');
+    ui.showInGame('Création de la partie…');
+    net.host(mode);
+    match.setMode(mode);
+  },
   onJoin: (code) => { ui.error(''); ui.showInGame('Connexion…'); net.join(code); },
   onSolo: () => { ui.showInGame('Entraînement : un mannequin bouge en face'); startSolo(); },
   onPlay: () => input.lock(),
   onChoose: (kind, value) => match.choose(kind, value),
   onRematch: () => match.requestRematch(),
+  onTeam: (team) => match.chooseTeam(team),
+  onStart: () => match.startGame(),
 });
-input.onLockChange = (locked) => ui.setLocked(locked);
+input.onLockChange = (locked) => {
+  // Souris libérée pendant une manche = le joueur a appuyé sur Échap : menu pause
+  if (!locked && ui.inRound) ui.setPaused(true);
+  ui.setLocked(locked);
+};
 ui.setCharacter('hugues');
+
+// Début de manche sans souris capturée (le navigateur peut le refuser sans clic) :
+// un clic n'importe où sur le jeu suffit, pas besoin de bouton.
+addEventListener('mousedown', (e) => {
+  if (ui.inRound && !input.locked && !ui.paused && !e.target.closest('button, input, label, .card')) input.lock();
+});
 
 // ---------- Combat et manches ----------
 const isAuthority = () => net.isHost || solo; // seul l'hôte (ou le mode solo) décide
@@ -165,12 +211,29 @@ const match = new Match({
 });
 combat.onKill = (victim, killer) => match.onKill(victim, killer);
 combat.viewmodel = viewmodel;
+match.onPlay = () => input.lock(); // la manche démarre directement après les 5 s de choix
 
 const abilities = new Abilities({
   scene, colliders: arena.colliders, net, player, camera, remotes, combat, ui, isAuthority,
   canAct: () => match.canAct,
 });
 match.abilities = abilities;
+
+// ---------- 2c2 : un joueur éliminé regarde son coéquipier (caméra derrière lui) ----------
+function spectate() {
+  if (player.alive || match.phase !== 'play') return;
+  const mate = remotes.get(match.aliveTeammates()[0]);
+  if (!mate || !mate.group.visible) return;
+  const p = mate.group.position, yaw = mate.group.rotation.y;
+  // On recule derrière lui, mais en restant dans la salle et hors des meubles
+  const maxX = CONFIG.arena.width / 2 - 0.3, maxZ = CONFIG.arena.length / 2 - 0.3;
+  for (let d = 3.2; d >= 0.4; d -= 0.2) {
+    camera.position.set(p.x + Math.sin(yaw) * d, p.y + 1.2 + d * 0.45, p.z + Math.cos(yaw) * d);
+    const inside = Math.abs(camera.position.x) < maxX && Math.abs(camera.position.z) < maxZ;
+    if (inside && !arena.colliders.some((c) => c.containsPoint(camera.position))) break;
+  }
+  camera.lookAt(p.x, p.y + 1.5, p.z);
+}
 
 // ---------- Boucle de jeu ----------
 const debug = document.getElementById('debug');
@@ -183,6 +246,7 @@ function loop() {
   // Pendant l'écran de choix et la victoire, on ne bouge pas.
   const frozen = match.phase === 'pick' || match.phase === 'victory';
   player.update(dt, input.locked && !frozen ? input : NO_INPUT);
+  spectate();
   sendState(dt);
   updateDummy(clock.elapsedTime);
   for (const r of remotes.values()) r.update(dt);
@@ -213,4 +277,4 @@ function loop() {
 loop();
 
 // Accès depuis la console du navigateur pour déboguer
-window.game = { scene, player, arena, net, remotes, combat, input, match, camera, abilities, viewmodel, particles, sfx };
+window.game = { scene, player, arena, net, remotes, combat, input, match, camera, abilities, viewmodel, particles, sfx, ui, teams };

@@ -2,6 +2,7 @@
 
 import { CHARACTERS } from './characters.js';
 import { WEAPON_LIST, WEAPON_NAMES } from './weapons.js';
+import { TEAM_INFO } from './teams.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -12,12 +13,18 @@ const WEAPON_DESC = {
 };
 
 export class UI {
-  constructor({ onHost, onJoin, onSolo, onPlay, onChoose, onRematch }) {
+  constructor({ onHost, onJoin, onSolo, onPlay, onChoose, onRematch, onTeam, onStart }) {
     this.menu = $('menu');
     this.locked = false;
+    this.paused = false; // Échap pendant une manche
     this.phase = 'waiting';
 
-    $('btn-host').onclick = onHost;
+    // "Créer une partie" affiche le choix du mode, puis on crée la partie
+    $('btn-host').onclick = () => $('mode-choice').classList.toggle('hidden');
+    $('btn-1v1').onclick = () => onHost('1v1');
+    $('btn-2v2').onclick = () => onHost('2v2');
+    $('btn-start').onclick = onStart;
+    this.onTeam = onTeam;
     $('btn-join').onclick = () => {
       const code = $('code-input').value.trim();
       if (code.length < 5) return this.error('Entre le code à 5 caractères.');
@@ -60,13 +67,52 @@ export class UI {
   setNetStatus(text) { $('netstatus').textContent = text; }
   error(text) { $('error').textContent = text; }
 
-  // Le menu "pause" s'affiche quand la souris est libre, sauf sur l'écran de choix ou de victoire
-  setLocked(locked) { this.locked = locked; this.refresh(); }
-  setPhaseVisible(phase) { this.phase = phase; this.refresh(); }
+  // Le menu s'affiche dans le salon, et en pause (Échap) pendant une manche.
+  // En début de manche, si le navigateur n'a pas pu reprendre la souris tout seul,
+  // on affiche seulement "Clique pour viser" (un clic n'importe où suffit).
+  setLocked(locked) { this.locked = locked; if (locked) this.paused = false; this.refresh(); }
+  setPaused(paused) { this.paused = paused; this.refresh(); }
+  setPhaseVisible(phase) { this.phase = phase; if (phase !== 'play' && phase !== 'roundEnd') this.paused = false; this.refresh(); }
+  get inRound() { return this.phase === 'play' || this.phase === 'roundEnd'; }
   refresh() {
     const overlay = this.phase === 'pick' || this.phase === 'victory';
-    this.menu.classList.toggle('hidden', this.locked || overlay);
+    this.menu.classList.toggle('hidden', this.locked || overlay || (this.inRound && !this.paused));
+    $('click-hint').classList.toggle('show', this.inRound && !this.locked && !this.paused && !this.dead);
+    $('btn-play').textContent = this.inRound ? 'Reprendre' : 'Jouer';
   }
+
+  // Salon : mode 1c1 (rien à choisir) ou 2c2 (deux équipes de deux, au choix)
+  showTeams({ mode, teams, myId, isHost, canStart }) {
+    const box = $('teams');
+    box.classList.toggle('hidden', mode !== '2v2');
+    $('btn-start').classList.toggle('hidden', mode !== '2v2' || !isHost);
+    $('btn-start').disabled = !canStart;
+    if (mode !== '2v2') return;
+    const label = (id) => `Joueur ${parseInt(id.slice(1)) + 1}${id === 'p0' ? ' (hôte)' : ''}${id === myId ? ' — toi' : ''}`;
+    const ids = Object.keys(teams).sort((a, b) => parseInt(a.slice(1)) - parseInt(b.slice(1)));
+    box.innerHTML = '';
+    for (const team of ['A', 'B']) {
+      const info = TEAM_INFO[team];
+      const members = ids.filter((id) => teams[id] === team);
+      const col = document.createElement('div');
+      col.className = 'team';
+      col.style.setProperty('--team', info.css);
+      col.innerHTML = `<h4>${info.name}</h4><ul>${members.map((id) => `<li class="${id === myId ? 'me' : ''}">${label(id)}</li>`).join('')}</ul>`;
+      const btn = document.createElement('button');
+      btn.textContent = teams[myId] === team ? 'Tu es ici' : 'Rejoindre';
+      btn.disabled = teams[myId] === team || members.length >= 2;
+      btn.onclick = () => this.onTeam(team);
+      col.append(btn);
+      box.append(col);
+    }
+    const waiting = ids.filter((id) => !teams[id]);
+    const total = ids.length;
+    this.setLobbyMessage(`${this._code ? `Code de la partie :<br><b>${this._code}</b><br>` : ''}` +
+      `Joueurs : ${total} / 4${waiting.length ? ` · sans équipe : ${waiting.map(label).join(', ')}` : ''}<br>` +
+      (canStart ? (isHost ? 'Tout le monde est prêt !' : 'En attente du lancement par l\'hôte…')
+        : 'Il faut deux joueurs dans chaque équipe.'));
+  }
+  setCode(code) { this._code = code; }
 
   // ---------- Écran de choix ----------
   showPick(round, pick) {
@@ -134,7 +180,12 @@ export class UI {
     flash($('killmsg'), 1200);
   }
 
-  showDeath(v) { $('death').classList.toggle('show', v); }
+  showDeath(v, text = 'Fin de la manche…') {
+    this.dead = v;
+    $('death').classList.toggle('show', v);
+    $('death-text').textContent = text;
+    this.refresh();
+  }
 
   // list : [{ key:'A', name, state, ready }]
   setAbilities(list) {

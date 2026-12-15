@@ -4,12 +4,21 @@ dist
 # Réglages locaux de l'éditeur / de Claude
 .claude
 
+# Images de contrôle produites par blender/animer.ps1 -Planches
+blender/rendus/
+
 # Fichiers d'origine (gardés sur ton PC, pas publiés) :
-# les copies utilisées par le jeu sont dans public/assets/
+# les copies utilisées par le jeu sont dans public/assets/ et public/models/
 /Arthur.jpeg
 /Gaspouille.jpeg
 /Hugues.jpeg
 /Générateur_tension.jpeg
+/Générateur_tension_3D.step
 /Pince.png
 /Pince3D.step
 /prompt_claude_code.md
+/Hugues3D.glb
+/Arthur3D.jpeg
+/Gaspouille3D.jpeg
+/Hugues, gaspouille et arthur.blend
+/Idées pour le jeu.txt

@@ -18,11 +18,11 @@ export const CONFIG = {
     width: 20,             // largeur de la salle (m) — axe X
     length: 28,            // longueur de la salle (m) — axe Z
     wallHeight: 4,
-    // Deux points d'apparition symétriques (prévu pour 2 joueurs ; 2v2 plus tard : une liste par équipe)
-    spawns: [
-      { x: 0, z: 12, yaw: 0 },        // équipe A, regarde vers -Z
-      { x: 0, z: -12, yaw: Math.PI }, // équipe B, regarde vers +Z
-    ],
+    // Points d'apparition symétriques, par équipe : le 1er sert en 1c1, les 2 suivants en 2c2
+    spawns: {
+      A: [{ x: 0, z: 12, yaw: 0 }, { x: -2.5, z: 12, yaw: 0 }, { x: 2.5, z: 12, yaw: 0 }],                   // regarde vers -Z
+      B: [{ x: 0, z: -12, yaw: Math.PI }, { x: 2.5, z: -12, yaw: Math.PI }, { x: -2.5, z: -12, yaw: Math.PI }], // regarde vers +Z
+    },
   },
 
   // Armes. Vitesses en m/s, rayons de collision en m.
@@ -125,8 +125,8 @@ export const CONFIG = {
   },
 
   match: {
-    maxPlayers: 2,         // passera à 4 pour le 2v2
-    killsToWin: 10,
+    players: { '1v1': 2, '2v2': 4 }, // nombre de joueurs selon le mode
+    killsToWin: 10,        // éliminations (d'équipe en 2c2) pour gagner
     pickTime: 5,      // secondes pour choisir perso + arme (validé à la fin)
     roundEndTime: 2.5, // pause après une élimination avant l'écran de choix
   },

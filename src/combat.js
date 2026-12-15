@@ -18,6 +18,7 @@ import { Projectile, WEAPON_NAMES } from './weapons.js';
 import { sfx } from './audio.js';
 import { particles } from './effects.js';
 import { CHARACTERS } from './characters.js';
+import { sameTeam, teams } from './teams.js';
 
 export class Combat {
   constructor({ scene, colliders, net, player, camera, remotes, ui, isAuthority, canAct }) {
@@ -119,11 +120,13 @@ export class Combat {
     this.projectiles.set(p.pid, p);
     sfx.play(msg.w, p.pos.clone());
     if (msg.id === this.myId && msg.w !== 'pince') this.viewmodel?.kick(); // recul de l'arme
+    this.remotes.get(msg.id)?.playShot(msg.w);                             // animation de tir du tireur
   }
 
   removeProjectile(pid) {
     const p = this.projectiles.get(pid);
     if (!p) return;
+    if (p.weapon === 'boomerang') this.remotes.get(p.owner)?.weaponBack(); // revenu dans la main
     p.dispose();
     this.projectiles.delete(pid);
     if (pid === this.boomerangOut) this.boomerangOut = null;
@@ -162,8 +165,8 @@ export class Combat {
   // ---------------- Autorité (hôte uniquement) ----------------
   checkHits(p) {
     for (const id of this.allPlayerIds()) {
-      // Pour le 2v2 plus tard : ignorer aussi les coéquipiers ici
-      if (id === p.owner || p.hitTargets.has(id) || this.alive.get(id) === false) continue;
+      // On ne se touche pas soi-même, ni ses coéquipiers (2c2 : pas de tir allié)
+      if (sameTeam(id, p.owner) || p.hitTargets.has(id) || this.alive.get(id) === false) continue;
       const pos = this.positionOf(id);
       if (!pos || !p.hitsPlayer(pos)) continue;
 
@@ -238,11 +241,17 @@ export class Combat {
         if (msg.victim === this.myId) {
           this.player.alive = false;
           this.player.health = 0;
-          this.ui.showDeath(true);
+          // 2c2 : si un coéquipier est encore debout, on le regarde jusqu'à la fin de la manche
+          const mates = [...teams.keys()].filter((id) => id !== this.myId && sameTeam(id, this.myId) && this.alive.get(id) !== false);
+          this.ui.showDeath(true, mates.length ? 'Tu regardes ton coéquipier…' : 'Fin de la manche…');
         } else {
           this.remotes.get(msg.victim)?.setAlive(false);
         }
-        this.ui.killMessage(msg.killer === this.myId ? 'Élimination !' : msg.victim === this.myId ? 'Éliminé' : '');
+        this.ui.killMessage(
+          msg.killer === this.myId ? 'Élimination !'
+            : msg.victim === this.myId ? 'Éliminé'
+              : sameTeam(msg.victim, this.myId) ? 'Coéquipier éliminé'
+                : sameTeam(msg.killer, this.myId) ? 'Ton coéquipier a éliminé un adversaire' : '');
         break;
     }
   }
@@ -260,9 +269,12 @@ export class Combat {
 
   updateHud() {
     this.ui.setHealth(this.player.health, CONFIG.player.maxHealth);
-    const mine = this.scores.get(this.myId) ?? 0;
-    let theirs = 0;
-    for (const id of this.remotes.keys()) theirs += this.scores.get(id) ?? 0;
+    // Score de mon équipe — score de l'équipe adverse
+    let mine = 0, theirs = 0;
+    for (const [id, n] of this.scores) {
+      if (sameTeam(id, this.myId)) mine += n;
+      else theirs += n;
+    }
     this.ui.setScore(mine, theirs);
 
     let status = '';

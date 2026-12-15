@@ -1,39 +1,48 @@
-// Modèles 3D facultatifs (.glb).
+// Modèles 3D (.glb) rangés dans public/models/.
 //
-// Dépose un fichier .glb dans public/models/ avec l'un des noms ci-dessous :
-// le jeu l'utilise automatiquement à la place de la forme simple.
-// S'il manque (ou ne se charge pas), la forme simple dessinée par le code est gardée.
+// - Personnages (hugues, arthur, gaspouille) : modèles animés, fabriqués par blender/animer.ps1
+//   à partir des modèles d'origine (squelette + animations Repos, Marche, Tir, Lancer).
+// - Objets facultatifs (générateur, pince, bouclier) : s'ils sont absents, la forme simple
+//   dessinée par le code est gardée.
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
+const BASE = 'models/';
 export const MODEL_FILES = {
-  hugues: 'models/hugues.glb',
-  arthur: 'models/arthur.glb',
-  gaspouille: 'models/gaspouille.glb',
-  generator: 'models/generateur.glb',
-  pince: 'models/pince.glb',
-  shield: 'models/bouclier.glb',
+  hugues: 'hugues.glb',
+  arthur: 'arthur.glb',
+  gaspouille: 'gaspouille.glb',
+  generator: 'generateur.glb',
+  pince: 'pince.glb',
+  shield: 'bouclier.glb',
 };
 
-const loaded = {}; // nom → scène chargée (ou absent)
+const loaded = {}; // nom → { scene, animations }
 
 // Charge en arrière-plan tous les modèles présents. Ne bloque jamais le jeu.
 export function preloadModels() {
   const loader = new GLTFLoader();
-  for (const [name, url] of Object.entries(MODEL_FILES)) {
-    loader.load(url,
-      (gltf) => { loaded[name] = gltf.scene; console.info(`Modèle chargé : ${url}`); },
+  for (const [name, file] of Object.entries(MODEL_FILES)) {
+    loader.load(BASE + file,
+      (gltf) => {
+        gltf.animations = gltf.animations.map(withoutStillTracks);
+        loaded[name] = gltf;
+        console.info(`Modèle chargé : ${file}`);
+      },
       undefined,
       () => { /* fichier absent : on garde la forme simple */ });
   }
 }
 
-// Renvoie une copie du modèle, mise à l'échelle pour que sa plus grande
+export const hasModel = (name) => !!loaded[name];
+
+// Renvoie une copie (non animée) du modèle, mise à l'échelle pour que sa plus grande
 // dimension (ou sa hauteur si fitHeight) vaille `size`, posée sur y = 0 et centrée.
 // Renvoie null si le modèle n'est pas disponible.
 export function getModel(name, size, { fitHeight = false } = {}) {
-  const src = loaded[name];
+  const src = loaded[name]?.scene;
   if (!src) return null;
   const obj = src.clone(true);
   const box = new THREE.Box3().setFromObject(obj);
@@ -47,4 +56,25 @@ export function getModel(name, size, { fitHeight = false } = {}) {
   const wrapper = new THREE.Group();
   wrapper.add(obj);
   return wrapper;
+}
+
+// Renvoie une copie d'un personnage animé : { scene, clips } (déjà à la bonne taille, pieds en y = 0),
+// ou null s'il n'est pas (encore) chargé.
+export function getCharacterModel(name) {
+  const g = loaded[name];
+  if (!g || !g.animations.length) return null;
+  return { scene: cloneSkinned(g.scene), clips: g.animations };
+}
+
+// Retire d'une animation les os qui ne bougent pas : ainsi "Tir" (bras) peut se jouer
+// en même temps que "Marche" (jambes) sans la figer.
+function withoutStillTracks(clip) {
+  clip.tracks = clip.tracks.filter((t) => {
+    const n = t.getValueSize();
+    for (let i = n; i < t.values.length; i++) {
+      if (Math.abs(t.values[i] - t.values[i % n]) > 1e-4) return true;
+    }
+    return false;
+  });
+  return clip;
 }

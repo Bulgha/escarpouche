@@ -221,3 +221,40 @@ input {
   border-radius: 4px; background: #fff; color: #111; font-weight: 800; font-family: inherit;
 }
 .ability small { display: block; opacity: 0.75; font-size: 12px; }
+
+/* ---------- Salon 2c2 : équipes ---------- */
+.teams { display: flex; gap: 12px; }
+.team {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 2px solid var(--team);
+  background: rgba(0, 0, 0, 0.25);
+  min-width: 150px;
+}
+.team h4 { margin: 0; color: var(--team); letter-spacing: 1px; }
+.team ul { list-style: none; margin: 0; padding: 0; min-height: 44px; font-size: 14px; }
+.team li { padding: 2px 0; }
+.team li.me { font-weight: 700; }
+.team button { background: var(--team); padding: 6px 10px; font-size: 14px; }
+.team button:disabled { opacity: 0.4; cursor: default; }
+.waiting-list { font-size: 13px; opacity: 0.75; margin: 0; }
+#btn-start:disabled { opacity: 0.4; cursor: default; }
+
+/* ---------- Début de manche sans souris capturée ---------- */
+#click-hint {
+  position: fixed;
+  left: 50%;
+  top: 58%;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border-radius: 8px;
+  background: rgba(10, 15, 25, 0.7);
+  font-weight: 700;
+  display: none;
+  pointer-events: none;
+}
+#click-hint.show { display: block; }
