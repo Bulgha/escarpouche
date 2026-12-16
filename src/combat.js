@@ -9,7 +9,8 @@
 //
 // Messages :
 //   fire    { pid, w, o:[x,y,z], d:[x,y,z], c }          un tir (c = charge du lance-pierre, 0..1)
-//   hit     { pid, target, by, dmg, hp }                 hôte → tous : un joueur est touché
+//   hit     { pid, target, by, dmg, hp, blocked }        hôte → tous : un joueur est touché
+//                                                        (blocked : arrêté par la pancarte de Mael, 0 dégât)
 //   kill    { victim, killer, scores:{id:n} }            hôte → tous : élimination
 
 import * as THREE from 'three';
@@ -25,8 +26,10 @@ export class Combat {
     Object.assign(this, { scene, colliders, net, player, camera, remotes, ui, isAuthority, canAct });
     this.onKill = null; // branché sur match.onKill
     this.projectiles = new Map(); // pid → Projectile
-    this.blockers = [];           // fonctions (projectile) → true s'il est arrêté (voir abilities.js)
     this.pidCounter = 0;
+    // Branchés sur les capacités (main.js) :
+    this.canShoot = () => true;      // le joueur local peut-il tirer ? (figé, endormi, pancarte, pipi…)
+    this.isInvincible = () => false; // hôte : ce joueur ignore-t-il les dégâts ? (pancarte de Mael)
 
     // État de l'arme du joueur local
     this.weapon = 'slingshot';
@@ -64,7 +67,8 @@ export class Combat {
 
   updateLocalWeapon(dt, input) {
     this.cooldown = Math.max(0, this.cooldown - dt);
-    const alive = this.player.alive && this.canAct(); // on ne tire que pendant une manche
+    // On ne tire que pendant une manche, et pas si une capacité nous en empêche
+    const alive = this.player.alive && this.canAct() && this.canShoot();
     const down = alive && input.locked && input.mouseDown;
     const pressed = down && !this.wasMouseDown;
     const released = !down && this.wasMouseDown;
@@ -135,13 +139,6 @@ export class Combat {
   updateProjectiles(dt) {
     for (const p of this.projectiles.values()) {
       p.update(dt, this.colliders, this.positionOf(p.owner));
-      // Obstacles spéciaux (bouclier de Gaspouille…) : le projectile s'arrête, le boomerang repart
-      if (!p.dead && !p.returning && this.blockers.some((block) => block(p))) {
-        if (p.weapon === 'boomerang') p.returning = true;
-        else p.dead = true;
-        particles.burst(p.pos, { color: 0x88ddff, count: 14, speed: 4 });
-        sfx.play('block', p.pos);
-      }
       if (!p.dead && this.isAuthority() && this.canAct()) this.checkHits(p);
       if (p.dead && p.hitWorld) {
         // Impact contre le décor : petits éclats
@@ -171,6 +168,11 @@ export class Combat {
       if (!pos || !p.hitsPlayer(pos)) continue;
 
       p.hitTargets.add(id);
+      if (this.isInvincible(id)) { // Mael derrière sa pancarte : le tir s'arrête sans dégâts
+        const hp = this.health.get(id) ?? CONFIG.player.maxHealth;
+        this.broadcast({ t: 'hit', pid: p.pid, target: id, by: p.owner, dmg: 0, hp, blocked: true });
+        return;
+      }
       const killed = this.applyDamage(id, p.damage, p.owner, p.pid);
       if (killed || p.weapon !== 'boomerang') return; // un caillou / une fléchette ne touche qu'une fois
       p.returning = true;                               // le boomerang repart vers son lanceur
@@ -181,6 +183,7 @@ export class Combat {
   // Renvoie true si la cible est éliminée.
   applyDamage(target, dmg, by, pid = null) {
     if (!this.isAuthority() || !this.canAct() || this.alive.get(target) === false) return false;
+    if (this.isInvincible(target)) return false; // pancarte de Mael levée
     const hp = Math.max(0, (this.health.get(target) ?? CONFIG.player.maxHealth) - dmg);
     this.health.set(target, hp);
     this.broadcast({ t: 'hit', pid, target, by, dmg, hp });
@@ -214,8 +217,15 @@ export class Combat {
 
       case 'hit': {
         const p = this.projectiles.get(msg.pid);
+        const at = p?.pos.clone();
         if (p && p.weapon !== 'boomerang') this.removeProjectile(msg.pid);
         if (p && p.weapon === 'boomerang') { p.hitTargets.add(msg.target); p.returning = true; }
+        if (msg.blocked) { // arrêté par la pancarte de Mael : aucun dégât
+          // (pas d'éclats chez Mael lui-même : ils lui arriveraient en plein visage)
+          if (at && msg.target !== this.myId) particles.burst(at, { color: 0xffffff, count: 12, speed: 4 });
+          sfx.play('block', msg.target === this.myId ? null : at ?? null);
+          break;
+        }
         if (msg.target === this.myId) {
           this.player.health = msg.hp;
           this.ui.flashDamage();

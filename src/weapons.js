@@ -88,7 +88,7 @@ export class Projectile {
     this.radius = W.radius;
     this.gravity = W.gravity ?? 0;
     this.pos = opts.origin.clone();
-    this.prev = this.pos.clone(); // position à l'image précédente (pour le bouclier)
+    this.prev = this.pos.clone(); // position à l'image précédente (pour toucher les enfants de Gaspouille)
     this.dir = opts.dir.clone().normalize();
     this.dead = false;
     this.age = 0;

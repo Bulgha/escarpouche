@@ -24,6 +24,7 @@ export class Player {
     this.pitch = 0; // rotation haut/bas
     this.onGround = false;
     this.health = P.maxHealth;
+    this.speedFactor = 1; // < 1 : ralenti par une capacité (pancarte de Mael)
     camera.rotation.order = 'YXZ';
     this.respawn(spawn);
   }
@@ -50,7 +51,7 @@ export class Player {
     const side = (input.isDown('right') ? 1 : 0) - (input.isDown('left') ? 1 : 0);
     const wish = new THREE.Vector3(side, 0, -fwd);
     if (wish.lengthSq() > 0) wish.normalize();
-    wish.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw).multiplyScalar(P.walkSpeed);
+    wish.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw).multiplyScalar(P.walkSpeed * this.speedFactor);
 
     // Au sol : réponse immédiate (nerveux). En l'air : contrôle partiel.
     const k = this.onGround ? 1 : Math.min(1, P.airControl * dt * 10);

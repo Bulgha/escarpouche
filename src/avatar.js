@@ -134,15 +134,19 @@ function buildSimple(key) {
   belt.position.y = 0.87;
   root.add(torso, belt);
 
-  // Bras tendus vers l'avant (en position de visée), pivot à l'épaule
+  // Bras tendus vers l'avant (en position de visée), pivot à l'épaule.
+  // Haut du bras couleur du haut, avant-bras couleur des manches (peau si t-shirt).
+  const sleeve = mat(ch.sleeve ?? ch.top);
   for (const s of [-1, 1]) {
     const shoulder = new THREE.Group();
     shoulder.position.set(s * 0.34, 1.4, 0);
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, 0.55), top);
-    arm.position.set(-s * 0.06, -0.05, -0.27);
+    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, 0.22), top);
+    upper.position.set(-s * 0.06, -0.05, -0.105);
+    const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, 0.33), sleeve);
+    forearm.position.set(-s * 0.06, -0.05, -0.38);
     const hand = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), skin);
     hand.position.set(-s * 0.1, -0.05, -0.58);
-    shoulder.add(arm, hand);
+    shoulder.add(upper, forearm, hand);
     parts.arms.push(shoulder);
     root.add(shoulder);
   }

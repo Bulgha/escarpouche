@@ -84,7 +84,7 @@ export class Viewmodel {
     const ch = CHARACTERS[key];
     if (!ch) return;
     this.skin.color.setHex(ch.skin);
-    this.sleeve.color.setHex(ch.top);
+    this.sleeve.color.setHex(ch.sleeve ?? ch.top); // t-shirt : avant-bras couleur de peau
   }
 
   kick() { this.recoil = 1; }

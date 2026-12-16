@@ -99,17 +99,53 @@ export const CONFIG = {
       },
     },
     gaspouille: {
-      clone: {
-        lifetime: 5,           // disparaît au bout de 5 s…
-        cooldown: 12,          // …ou au premier tir reçu, ou contre un obstacle
-        speed: 7.5,            // même vitesse qu'un joueur, pour être crédible
+      ghb: {
+        cooldown: 10,
+        sleep: 2,              // l'adversaire qui marche sur le verre dort 2 s
+        radius: 0.6,           // il suffit de passer à 0,6 m du verre
+        maxActive: 2,          // verres posés en même temps (le plus ancien disparaît)
+        placeDistance: 0.8,    // posé juste devant Gaspouille
       },
-      shield: {
-        duration: 3,
-        cooldown: 15,
-        distance: 0.9,         // à 0,9 m devant Gaspouille
-        width: 1.6,
-        height: 2.0,
+      kid: {
+        cooldown: 20,
+        lifetime: 15,          // l'enfant repart au bout de 15 s… ou au premier tir reçu
+        speed: 5,              // court moins vite qu'un joueur (7,5 m/s)
+        damage: 8,             // un coup de sucette…
+        hitInterval: 0.8,      // …toutes les 0,8 s
+        reach: 1.1,            // portée de la sucette (m)
+        height: 1.15,          // taille de l'enfant (pour le toucher)
+        radius: 0.3,
+      },
+    },
+    julien: {
+      pee: {
+        duration: 6,
+        cooldown: 15,          // compté à partir du début du pipi
+        damagePerTick: 4,
+        tickInterval: 0.25,    // 16 dégâts par seconde au maximum
+        speed: 8,              // vitesse du jet (m/s) : environ 5 m de portée
+        width: 0.25,           // épaisseur du jet pour toucher
+      },
+      castle: {
+        duration: 10,
+        cooldown: 20,
+        distance: 2.2,         // posé à 2,2 m devant Julien
+        width: 3.2,
+        height: 2.5,           // plus haut qu'un joueur : on est à l'abri derrière
+        depth: 1.0,
+        riseTime: 0.5,         // temps pour sortir du sol
+      },
+    },
+    mael: {
+      sign: {
+        maxDuration: 8,        // la pancarte se baisse toute seule au bout de 8 s
+        cooldown: 6,           // compté à partir du moment où elle est baissée
+        speedFactor: 0.25,     // très lent : 25 % de la vitesse normale
+      },
+      tiersTemps: {
+        freeze: 3,             // adversaires figés 3 s (ni bouger, ni tirer)…
+        blur: 3,               // …et Mael voit flou pendant 3 s
+        cooldown: 20,
       },
     },
   },

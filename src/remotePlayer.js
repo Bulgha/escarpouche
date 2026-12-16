@@ -61,7 +61,7 @@ export class RemotePlayer {
     this.group.add(this.marker);
   }
 
-  // Animation de marche (utilisée aussi par le clone de Gaspouille)
+  // Animation de marche
   animate(dt, speed, pitch = 0, dir = 1) {
     animateAvatar(this.parts, dt, speed, pitch, dir);
   }
@@ -118,7 +118,8 @@ export class RemotePlayer {
     this.speed = (this.speed ?? 0) * 0.8 + speed * 0.2;
     const forward = -Math.sin(yaw) * dx - Math.cos(yaw) * dz;
     if (moved > 1e-4) this.dir = forward < -0.3 * moved ? -1 : 1;
-    this.animate(dt, this.speed, a.pitch + (c.pitch - a.pitch) * k, this.dir ?? 1);
+    this.pitch = a.pitch + (c.pitch - a.pitch) * k; // visée haut/bas (sert aussi au jet de Julien)
+    this.animate(dt, this.speed, this.pitch, this.dir ?? 1);
   }
 
   dispose() {

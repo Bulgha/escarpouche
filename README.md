@@ -11,6 +11,17 @@ Jeu de tir 3D en 1 contre 1 ou 2 contre 2, dans le navigateur, dans une salle de
 
 Contrôles (clavier AZERTY) : ZQSD se déplacer · Espace sauter · Souris viser · Clic tirer · A / E capacités · M couper le son · Échap pause.
 
+## Personnages
+| Personnage | A | E |
+|---|---|---|
+| Hugues | **Générateur** : signal qui blesse devant lui | **Pince** : lancée droit devant |
+| Arthur | **Frappe aérienne** : un obus tombe là où il vise | **Mur de cheveux** : bloque la vue |
+| Gaspouille | **GHB** : verre posé par terre, l'adversaire qui marche dessus dort 2 s | **Enfant** : se bat à ses côtés avec une sucette, part au premier tir reçu |
+| Julien | **Pipi chaud** : jet de 6 s qui blesse | **Pouvoir de la famille** : château en or massif, abri de 10 s |
+| Mael | **Manifestation** : pancarte levée = invincible mais très lent et sans tirer (8 s max, A pour la baisser) | **Tiers temps** : adversaires figés 3 s, mais Mael voit flou |
+
+Le code des capacités est dans `src/abilities.js` (Hugues, Arthur) et `src/abilities/` (un fichier par personnage).
+
 ## Développer
 ```
 npm install

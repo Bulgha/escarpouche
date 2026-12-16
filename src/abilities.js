@@ -4,20 +4,31 @@
 // - Le joueur qui utilise une capacité la crée chez lui et prévient les autres ("ability").
 // - Les dégâts des capacités sont décidés par l'hôte, comme pour les armes.
 // - Tout ce qui est posé (générateur…) disparaît entre deux manches (reset).
+// - Hugues et Arthur sont dans ce fichier ; Gaspouille, Julien et Mael ont chacun
+//   leur fichier dans le dossier abilities/.
 //
 // Message : ability { a, o:[x,y,z], yaw }   a = nom de la capacité
+//
+// Ce fichier tient aussi l'état du joueur local imposé par les capacités :
+// figé (Tiers temps), endormi (GHB), vision floue, pancarte levée, pipi en cours…
 
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
-import { RemotePlayer } from './remotePlayer.js';
 import { getModel } from './models.js';
 import { sfx } from './audio.js';
 import { particles } from './effects.js';
 import { sameTeam } from './teams.js';
+import { GaspouilleAbilities } from './abilities/gaspouille.js';
+import { JulienAbilities } from './abilities/julien.js';
+import { MaelAbilities } from './abilities/mael.js';
+import { now, textSprite } from './abilities/common.js';
 
 const H = CONFIG.characters.hugues;
 const A = CONFIG.characters.arthur;
 const G = CONFIG.characters.gaspouille;
+const J = CONFIG.characters.julien;
+const M = CONFIG.characters.mael;
+const KID = G.kid;
 
 // ---------------- Définition des capacités par personnage ----------------
 // use(ctx) renvoie true si la capacité a bien été utilisée (sinon pas de recharge).
@@ -48,14 +59,40 @@ export const ABILITIES = {
   ],
   gaspouille: [
     {
-      id: 'clone', name: 'Clone',
-      cooldown: G.clone.cooldown,
-      use: (ctx) => ctx.placeClone(),
+      id: 'ghb', name: 'GHB',
+      cooldown: G.ghb.cooldown,
+      use: (ctx) => ctx.gaspouille.placeGlass(),
     },
     {
-      id: 'shield', name: 'Bouclier',
-      cooldown: G.shield.cooldown,
-      use: (ctx) => ctx.announce('shield', ctx.player.position),
+      id: 'kid', name: 'Enfant',
+      cooldown: G.kid.cooldown,
+      use: (ctx) => ctx.gaspouille.spawnKid(),
+    },
+  ],
+  julien: [
+    {
+      id: 'pee', name: 'Pipi chaud',
+      cooldown: J.pee.cooldown,
+      use: (ctx) => ctx.julien.startPee(),
+      state: (ctx) => ctx.julien.hudPee(),   // « en cours · 4 s » pendant le pipi
+    },
+    {
+      id: 'castle', name: 'Pouvoir de la famille',
+      cooldown: J.castle.cooldown,
+      use: (ctx) => ctx.julien.placeCastle(),
+    },
+  ],
+  mael: [
+    {
+      id: 'sign', name: 'Manifestation',
+      cooldown: M.sign.cooldown,             // compté une fois la pancarte baissée
+      use: (ctx) => ctx.mael.toggleSign(),
+      state: (ctx) => ctx.mael.hudSign(),    // « levée · 6 s »
+    },
+    {
+      id: 'tiersTemps', name: 'Tiers temps',
+      cooldown: M.tiersTemps.cooldown,
+      use: (ctx) => ctx.mael.tiersTemps(),
     },
   ],
 };
@@ -64,15 +101,20 @@ export class Abilities {
   constructor({ scene, colliders, net, player, camera, remotes, combat, ui, isAuthority, canAct }) {
     Object.assign(this, { scene, colliders, net, player, camera, remotes, combat, ui, isAuthority, canAct });
     this.effects = [];          // effets temporaires : frappes aériennes, murs de cheveux…
-    this.clones = new Map();    // id du clone → Clone
-    this.shields = new Map();   // id du propriétaire → Shield
-    this.cloneCounter = 0;
-    // Les boucliers arrêtent les projectiles des autres joueurs
-    combat.blockers.push((p) => [...this.shields.values()].some((s) => s.blocks(p)));
     this.character = 'hugues';
     this.cooldowns = [0, 0];
     this.wasDown = [false, false];
     this.generators = new Map(); // id du propriétaire → Generator
+    // État du joueur local (heures de fin, en secondes) :
+    this.frozenUntil = 0;  // Tiers temps d'un Mael adverse : ni bouger, ni tirer
+    this.asleepUntil = 0;  // GHB de Gaspouille : endormi
+    this.blurUntil = 0;    // son propre Tiers temps : vision floue
+    this.icons = new Map(); // « ⏳ » / « Zzz » au-dessus des autres joueurs : clé → { id, sprite, until }
+    // Personnages qui ont leur propre fichier
+    this.gaspouille = new GaspouilleAbilities(this);
+    this.julien = new JulienAbilities(this);
+    this.mael = new MaelAbilities(this);
+    this.modules = [this.gaspouille, this.julien, this.mael];
   }
 
   get myId() { return this.net.myId; }
@@ -83,7 +125,7 @@ export class Abilities {
   }
 
   update(dt, input) {
-    const active = input.locked && this.player.alive && this.canAct();
+    const active = input.locked && this.player.alive && this.canAct() && this.canMove();
     ['ability1', 'ability2'].forEach((key, i) => {
       this.cooldowns[i] = Math.max(0, this.cooldowns[i] - dt);
       const down = active && input.isDown(key);
@@ -93,32 +135,16 @@ export class Abilities {
 
     for (const g of this.generators.values()) {
       g.update(dt);
-      if (this.isAuthority()) g.damageTick(dt, this.combat);
-    }
-    // Boucliers : suivent leur propriétaire, disparaissent après 3 s
-    for (const [id, s] of this.shields) {
-      if (!s.update(dt, this.ownerState(id))) { s.dispose(); this.shields.delete(id); }
-    }
-    // Clones : avancent tout droit ; obstacle ou 5 s → disparition (calculé chez chacun)
-    for (const [cid, c] of this.clones) {
-      if (!c.update(dt, this.colliders)) { c.dispose(); this.clones.delete(cid); }
-    }
-    // Hôte : un clone touché par un tir disparaît (annoncé à tous)
-    if (this.isAuthority() && this.canAct()) {
-      for (const [cid, c] of this.clones) {
-        for (const p of this.combat.projectiles.values()) {
-          if (sameTeam(p.owner, c.owner) || p.dead || !p.hitsPlayer(c.position)) continue;
-          this.broadcast({ t: 'ability', a: 'cloneHit', cid, pid: p.pid });
-          break;
-        }
-      }
+      if (this.isAuthority()) g.damageTick(dt, this.combat, this);
     }
     // Effets temporaires : ils disparaissent d'eux-mêmes quand update renvoie false
     this.effects = this.effects.filter((e) => {
-      const alive = e.update(dt, this.isAuthority() ? this.combat : null);
+      const alive = e.update(dt, this.isAuthority() ? this.combat : null, this);
       if (!alive) e.dispose();
       return alive;
     });
+    for (const m of this.modules) m.update(dt);
+    this.updateIcons();
     this.updateHud();
   }
 
@@ -157,17 +183,80 @@ export class Abilities {
     this.handleMessage({ ...msg, id: this.myId });
   }
 
-  // Position et orientation actuelles d'un joueur (soi-même ou un adversaire)
-  ownerState(id) {
-    if (id === this.myId) return { pos: this.player.position, yaw: this.player.yaw };
-    const last = this.remotes.get(id)?.buffer.at(-1);
-    return last ? { pos: last.pos, yaw: last.yaw } : null;
+  // Relance la recharge d'une capacité du joueur local (ex. quand Mael baisse sa pancarte)
+  startCooldown(abilityId, seconds) {
+    const i = this.defs.findIndex((d) => d.id === abilityId);
+    if (i >= 0) this.cooldowns[i] = seconds;
   }
 
-  // ---------- Gaspouille : Clone ----------
-  placeClone() {
-    const cid = `${this.myId}-c${this.cloneCounter++}`;
-    return this.announce('clone', this.player.position, { cid });
+  // ---------- État du joueur local ----------
+  canMove() { const t = now(); return t >= this.frozenUntil && t >= this.asleepUntil; }
+  canLook() { return now() >= this.asleepUntil; }                 // endormi : plus rien
+  canShoot() { return this.canMove() && !this.handsBusy(); }
+  // Mains prises : pancarte levée (Mael) ou pipi en cours (Julien) → pas de tir, arme rangée
+  handsBusy() { return this.mael.signUp(this.myId) || this.julien.isPeeing(this.myId); }
+  speedFactor() { return this.mael.signUp(this.myId) ? M.sign.speedFactor : 1; }
+  isInvincible(id) { return this.mael.signUp(id); }                // utilisé par l'hôte (combat.js)
+  get frozen() { return now() < this.frozenUntil; }
+  get asleep() { return now() < this.asleepUntil; }
+  get blurred() { return now() < this.blurUntil; }
+
+  // Tiers temps d'un Mael adverse : le joueur local est figé
+  freeze(seconds) {
+    this.frozenUntil = Math.max(this.frozenUntil, now() + seconds);
+  }
+
+  // GHB : un joueur s'endort (soi-même : écran noir ; un autre : « Zzz » au-dessus de sa tête)
+  putToSleep(id, seconds) {
+    if (id === this.myId) {
+      this.asleepUntil = Math.max(this.asleepUntil, now() + seconds);
+      sfx.play('sleep');
+    } else {
+      this.showIcon(id, 'sleep', seconds);
+    }
+  }
+
+  // Petit panneau au-dessus d'un autre joueur pendant `seconds` : 'frozen' (⏳) ou 'sleep' (Zzz)
+  showIcon(id, kind, seconds) {
+    const key = `${id}:${kind}`;
+    let icon = this.icons.get(key);
+    if (!icon) {
+      const sprite = kind === 'sleep'
+        ? textSprite('Zzz', { color: '#9fc2ff' })
+        : textSprite('⏳', { color: '#ffd23f' });
+      icon = { id, kind, sprite };
+      this.scene.add(sprite);
+      this.icons.set(key, icon);
+    }
+    icon.until = now() + seconds;
+  }
+
+  removeIcon(key) {
+    const { sprite } = this.icons.get(key);
+    this.scene.remove(sprite);
+    sprite.material.map.dispose(); // libère la mémoire graphique du panneau
+    sprite.material.dispose();
+    this.icons.delete(key);
+  }
+
+  // Un autre joueur est-il figé ou endormi ? (sert au mannequin du mode entraînement)
+  isStopped(id) {
+    const t = now();
+    return [...this.icons.values()].some((icon) => icon.id === id && t < icon.until);
+  }
+
+  updateIcons() {
+    const t = now();
+    for (const [key, icon] of this.icons) {
+      const r = this.remotes.get(icon.id);
+      if (t >= icon.until || !r || this.combat.alive.get(icon.id) === false) {
+        this.removeIcon(key);
+        continue;
+      }
+      const p = r.group.position;
+      icon.sprite.visible = r.group.visible;
+      icon.sprite.position.set(p.x, p.y + (icon.kind === 'sleep' ? 2.55 + Math.sin(t * 3) * 0.08 : 2.3), p.z);
+    }
   }
 
   // ---------- Arthur : Frappe aérienne ----------
@@ -210,16 +299,6 @@ export class Abilities {
       case 'generator': sfx.play('place', at); particles.burst(at, { color: 0x999999, count: 16, speed: 3, life: 0.5 }); break;
       case 'airstrike': sfx.play('marker', at); sfx.play('plane', at); break;
       case 'hairWall': sfx.play('hair', at); particles.burst(at, { color: 0xd9662b, count: 20, speed: 3, up: 2 }); break;
-      case 'clone': sfx.play('pop', at); break;
-      case 'shield': sfx.play('shield', this.ownerState(msg.id)?.pos?.clone()); break;
-      case 'cloneHit': {
-        const c = this.clones.get(msg.cid);
-        if (c) {
-          particles.burst(c.position.clone().setY(c.position.y + 1), { color: 0xffffff, count: 24, speed: 3, size: 0.12, life: 0.6, up: 2 });
-          sfx.play('pop', c.position.clone());
-        }
-        break;
-      }
     }
     if (msg.a === 'generator') {
       this.generators.get(msg.id)?.dispose(); // un seul à la fois par joueur
@@ -228,43 +307,32 @@ export class Abilities {
     }
     if (msg.a === 'airstrike') this.effects.push(new Airstrike(this.scene, msg.id, new THREE.Vector3(...msg.o)));
     if (msg.a === 'hairWall') this.effects.push(new HairWall(this.scene, new THREE.Vector3(...msg.o), msg.yaw));
-
-    if (msg.a === 'clone') {
-      this.clones.set(msg.cid, new Clone(this.scene, msg.id, new THREE.Vector3(...msg.o), msg.yaw));
-    }
-    if (msg.a === 'cloneHit') {
-      this.clones.get(msg.cid)?.dispose();
-      this.clones.delete(msg.cid);
-      // Le tir s'arrête sur le clone (le boomerang, lui, repart)
-      const p = this.combat.projectiles.get(msg.pid);
-      if (p?.weapon === 'boomerang') p.returning = true;
-      else if (p) this.combat.removeProjectile(msg.pid);
-    }
-    if (msg.a === 'shield') {
-      this.shields.get(msg.id)?.dispose();
-      this.shields.set(msg.id, new Shield(this.scene, msg.id));
-    }
+    // Gaspouille, Julien, Mael : chacun regarde si le message le concerne
+    for (const m of this.modules) m.handleMessage(msg, at);
   }
 
-  // Entre deux manches : on retire tout ce qui est posé et on recharge les capacités
+  // Entre deux manches : on retire tout ce qui est posé, on recharge les capacités,
+  // et le joueur local n'est plus ni figé, ni endormi, ni flou
   reset() {
     for (const g of this.generators.values()) g.dispose();
     this.generators.clear();
     for (const e of this.effects) e.dispose();
     this.effects = [];
-    for (const c of this.clones.values()) c.dispose();
-    this.clones.clear();
-    for (const s of this.shields.values()) s.dispose();
-    this.shields.clear();
+    for (const m of this.modules) m.reset();
+    for (const key of [...this.icons.keys()]) this.removeIcon(key);
+    this.frozenUntil = this.asleepUntil = this.blurUntil = 0;
     this.cooldowns = [0, 0];
   }
 
   updateHud() {
     this.ui.setAbilities(this.defs.map((def, i) => {
-      let state = 'prêt';
-      if (def.todo) state = 'bientôt';
-      else if (def.id === 'generator' && this.generators.has(this.myId)) state = 'posé';
-      else if (this.cooldowns[i] > 0) state = `${Math.ceil(this.cooldowns[i])} s`;
+      let state = def.state?.(this) ?? null; // état particulier (pancarte levée, pipi en cours…)
+      if (state === null) {
+        if (def.todo) state = 'bientôt';
+        else if (def.id === 'generator' && this.generators.has(this.myId)) state = 'posé';
+        else if (this.cooldowns[i] > 0) state = `${Math.ceil(this.cooldowns[i])} s`;
+        else state = 'prêt';
+      }
       return { key: i === 0 ? 'A' : 'E', name: def.name, state, ready: state === 'prêt' };
     }));
   }
@@ -383,8 +451,20 @@ class Generator {
     this.zone.material.opacity = 0.06 + 0.04 * Math.sin(this.time * 8);
   }
 
+  // Distance devant le générateur si `p` (des pieds) est dans le signal, sinon null
+  beamDistance(p, r = CONFIG.combat.hitRadius) {
+    const G = H.generator;
+    const rel = p.clone().sub(this.pos);
+    const along = rel.dot(this.fwd) - G.size[2] / 2;      // distance devant le générateur
+    const side = Math.abs(rel.dot(this.right));           // écart sur le côté
+    if (along < -r || along > this.length + r) return null;
+    if (side > G.beamWidth / 2 + r) return null;
+    if (rel.y > G.beamHeight) return null;
+    return along;
+  }
+
   // Hôte uniquement : toutes les 0,5 s, blesse les adversaires dans la zone
-  damageTick(dt, combat) {
+  damageTick(dt, combat, abilities) {
     const G = H.generator;
     this.tickTimer += dt;
     if (this.tickTimer < G.tickInterval) return;
@@ -393,19 +473,15 @@ class Generator {
     for (const id of combat.allPlayerIds()) {
       if (sameTeam(id, this.owner)) continue; // ni le poseur, ni ses coéquipiers
       const p = combat.positionOf(id);
-      if (!p) continue;
-      const rel = p.clone().sub(this.pos);
-      const along = rel.dot(this.fwd) - G.size[2] / 2;      // distance devant le générateur
-      const side = Math.abs(rel.dot(this.right));           // écart sur le côté
-      const r = CONFIG.combat.hitRadius;
-      if (along < -r || along > this.length + r) continue;
-      if (side > G.beamWidth / 2 + r) continue;
-      if (rel.y > G.beamHeight) continue;
+      const along = p ? this.beamDistance(p) : null;
+      if (along === null) continue;
       // Dégâts : max au contact, min au bout du signal (égaux par défaut)
       const k = Math.min(1, Math.max(0, along / this.length));
       const dmg = Math.round(G.damagePerTick + (G.minDamagePerTick - G.damagePerTick) * k);
       combat.applyDamage(id, dmg, this.owner);
     }
+    // Les enfants de Gaspouille pris dans le signal repartent
+    abilities.gaspouille.hitKids(this.owner, (p) => this.beamDistance(p, KID.radius) !== null);
   }
 
   dispose() {
@@ -474,7 +550,7 @@ class Airstrike {
   }
 
   // combat est fourni uniquement chez l'hôte (pour appliquer les dégâts)
-  update(dt, combat) {
+  update(dt, combat, abilities) {
     const S = A.airstrike;
     this.time += dt;
     const t = this.time;
@@ -498,7 +574,7 @@ class Airstrike {
       this.shell.visible = false;
       this.marker.visible = false;
       this.blast.visible = true;
-      if (combat) this.applyDamage(combat);
+      if (combat) this.applyDamage(combat, abilities);
       particles.explosion(this.pos.clone().setY(0.3), S.radius);
       sfx.play('explosion', this.pos);
     }
@@ -510,17 +586,15 @@ class Airstrike {
     return t < S.delay + 1.5;
   }
 
-  applyDamage(combat) {
+  applyDamage(combat, abilities) {
     const S = A.airstrike;
+    const inBlast = (p, r) => Math.hypot(p.x - this.pos.x, p.z - this.pos.z) <= S.radius + r && p.y < 3;
     for (const id of combat.allPlayerIds()) {
       if (sameTeam(id, this.owner)) continue; // pas de dégâts sur soi ni sur ses coéquipiers
       const p = combat.positionOf(id);
-      if (!p) continue;
-      const dx = p.x - this.pos.x, dz = p.z - this.pos.z;
-      if (Math.hypot(dx, dz) <= S.radius + CONFIG.combat.hitRadius && p.y < 3) {
-        combat.applyDamage(id, S.damage, this.owner);
-      }
+      if (p && inBlast(p, CONFIG.combat.hitRadius)) combat.applyDamage(id, S.damage, this.owner);
     }
+    abilities?.gaspouille.hitKids(this.owner, (p) => inBlast(p, KID.radius));
   }
 
   dispose() { this.scene.remove(this.group); }
@@ -597,117 +671,6 @@ class HairWall {
     this.group.scale.y = Math.max(0.01, Math.min(rise, sink));
     this.layers.forEach((m, i) => { m.rotation.x = Math.sin(t * 2 + i) * 0.03; });
     return t < S.duration;
-  }
-
-  dispose() { this.scene.remove(this.group); }
-}
-
-// ---------------- Gaspouille : Clone ----------------
-// Une copie de Gaspouille qui avance tout droit. Aucun dégât.
-// Disparaît au premier tir reçu (décidé par l'hôte), contre un obstacle ou au bout de 5 s.
-class Clone {
-  constructor(scene, owner, pos, yaw) {
-    this.owner = owner;
-    this.position = pos.clone();
-    this.fwd = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
-    this.age = 0;
-    // Même apparence qu'un vrai joueur Gaspouille
-    this.avatar = new RemotePlayer(scene, 'clone', 'gaspouille');
-    this.avatar.group.visible = true;
-    this.avatar.group.rotation.y = yaw;
-    this.avatar.group.position.copy(this.position);
-    this.box = new THREE.Box3();
-  }
-
-  update(dt, colliders) {
-    this.age += dt;
-    if (this.age > G.clone.lifetime) return false;
-    this.position.addScaledVector(this.fwd, G.clone.speed * dt);
-    // Obstacle devant ? (mêmes dimensions qu'un joueur)
-    const r = CONFIG.player.radius;
-    this.box.min.set(this.position.x - r, this.position.y + 0.05, this.position.z - r);
-    this.box.max.set(this.position.x + r, this.position.y + CONFIG.player.height, this.position.z + r);
-    if (colliders.some((c) => c.intersectsBox(this.box))) return false;
-    this.avatar.group.position.copy(this.position);
-    this.avatar.animate(dt, G.clone.speed); // il "marche" comme un vrai joueur
-    return true;
-  }
-
-  dispose() { this.avatar.dispose(); }
-}
-
-// ---------------- Gaspouille : Bouclier ----------------
-// Un panneau devant Gaspouille qui le suit pendant 3 s et arrête
-// tous les projectiles… sauf les siens.
-// (Forme simple : aucun modèle de bouclier n'a été trouvé dans le dossier.)
-class Shield {
-  constructor(scene, owner) {
-    const S = G.shield;
-    this.scene = scene;
-    this.owner = owner;
-    this.time = 0;
-    this.center = new THREE.Vector3();
-    this.normal = new THREE.Vector3();
-    this.right = new THREE.Vector3();
-    this.baseY = 0;
-
-    this.group = new THREE.Group();
-    const panel = new THREE.Mesh(
-      new THREE.BoxGeometry(S.width, S.height, 0.06),
-      new THREE.MeshStandardMaterial({ color: 0x66ccff, transparent: true, opacity: 0.35, emissive: 0x1a5a80, depthWrite: false }));
-    panel.position.y = S.height / 2;
-    const rimMat = new THREE.MeshStandardMaterial({ color: 0xe8f6ff, metalness: 0.6, roughness: 0.3 });
-    const top = new THREE.Mesh(new THREE.BoxGeometry(S.width + 0.1, 0.08, 0.1), rimMat);
-    top.position.y = S.height;
-    const bottom = top.clone(); bottom.position.y = 0.02;
-    const left = new THREE.Mesh(new THREE.BoxGeometry(0.08, S.height, 0.1), rimMat);
-    left.position.set(-S.width / 2, S.height / 2, 0);
-    const right = left.clone(); right.position.x = S.width / 2;
-    this.panel = panel;
-    const model = getModel('shield', S.height, { fitHeight: true });
-    if (model) {
-      panel.material.opacity = 0; // panneau invisible : le modèle le remplace
-      this.model = model;
-      this.group.add(panel, model);
-    } else {
-      this.group.add(panel, top, bottom, left, right);
-    }
-    this.group.visible = false;
-    scene.add(this.group);
-  }
-
-  // state : { pos, yaw } du propriétaire
-  update(dt, state) {
-    const S = G.shield;
-    this.time += dt;
-    if (this.time > S.duration || !state) return this.time <= S.duration;
-    this.normal.set(-Math.sin(state.yaw), 0, -Math.cos(state.yaw));
-    this.right.set(Math.cos(state.yaw), 0, -Math.sin(state.yaw));
-    this.center.copy(state.pos).addScaledVector(this.normal, S.distance);
-    this.baseY = state.pos.y;
-    this.group.position.copy(this.center);
-    this.group.rotation.y = state.yaw;
-    this.group.visible = true;
-    // Clignote dans la dernière demi-seconde
-    const left = S.duration - this.time;
-    const blink = left < 0.5 && Math.sin(this.time * 40) > 0;
-    if (this.model) this.model.visible = !blink;
-    else this.panel.material.opacity = blink ? 0.1 : 0.35;
-    return true;
-  }
-
-  // Le projectile a-t-il traversé le bouclier pendant cette image ?
-  blocks(p) {
-    if (!this.group.visible || sameTeam(p.owner, this.owner)) return false; // les tirs alliés passent
-    const S = G.shield;
-    const d0 = p.prev.clone().sub(this.center).dot(this.normal);
-    const d1 = p.pos.clone().sub(this.center).dot(this.normal);
-    if (d0 * d1 > 0 && Math.min(Math.abs(d0), Math.abs(d1)) > p.radius) return false; // même côté
-    const k = d0 === d1 ? 0 : d0 / (d0 - d1);
-    const hit = p.prev.clone().lerp(p.pos, THREE.MathUtils.clamp(k, 0, 1));
-    const x = hit.clone().sub(this.center).dot(this.right);
-    const y = hit.y - this.baseY;
-    return Math.abs(x) <= S.width / 2 + p.radius && y >= -p.radius && y <= S.height + p.radius;
   }
 
   dispose() { this.scene.remove(this.group); }

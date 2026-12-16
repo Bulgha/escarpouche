@@ -175,6 +175,12 @@ export class UI {
 
   flashDamage() { flash($('damage-flash'), 100); }
 
+  // Effets des capacités adverses sur l'écran : figé (Tiers temps de Mael), endormi (GHB de Gaspouille)
+  setStatus({ frozen, asleep }) {
+    if (frozen !== this._frozen) { this._frozen = frozen; $('fx-frozen').classList.toggle('show', frozen); }
+    if (asleep !== this._asleep) { this._asleep = asleep; $('fx-sleep').classList.toggle('show', asleep); }
+  }
+
   killMessage(text) {
     if (!text) return;
     $('killmsg').textContent = text;

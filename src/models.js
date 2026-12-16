@@ -2,7 +2,8 @@
 //
 // - Personnages (hugues, arthur, gaspouille) : modèles animés, fabriqués par blender/animer.ps1
 //   à partir des modèles d'origine (squelette + animations Repos, Marche, Tir, Lancer).
-// - Objets facultatifs (générateur, pince, bouclier) : s'ils sont absents, la forme simple
+// - Julien et Mael n'ont pas (encore) de modèle : forme simple avec la photo de leur visage.
+// - Objets facultatifs (générateur, pince) : s'ils sont absents, la forme simple
 //   dessinée par le code est gardée.
 
 import * as THREE from 'three';
@@ -16,7 +17,6 @@ export const MODEL_FILES = {
   gaspouille: 'gaspouille.glb',
   generator: 'generateur.glb',
   pince: 'pince.glb',
-  shield: 'bouclier.glb',
 };
 
 const loaded = {}; // nom → { scene, animations }

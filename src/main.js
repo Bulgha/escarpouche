@@ -87,6 +87,12 @@ const arena = buildArena(scene);
 const input = new Input(renderer.domElement);
 const player = new Player(camera, arena.colliders, CONFIG.arena.spawns.A[0]);
 
+// Commandes réduites par les capacités adverses :
+// - figé (Tiers temps de Mael) : on peut seulement tourner la tête ;
+// - endormi (GHB de Gaspouille) : plus rien, les mouvements de souris sont perdus.
+const LOOK_ONLY = { isDown: () => false, consumeMouse: () => input.consumeMouse(), get invertY() { return input.invertY; } };
+const ASLEEP = { isDown: () => false, consumeMouse: () => { input.consumeMouse(); return { x: 0, y: 0 }; } };
+
 // Point d'apparition d'un joueur : selon son équipe (et, en 2c2, sa place dans l'équipe)
 function spawnFor(id) {
   const team = teamOf(id) ?? 'A';
@@ -183,6 +189,7 @@ function sendState(dt) {
 // ---------- Mode entraînement : pas de réseau, un mannequin qui bouge ----------
 let solo = false;
 let dummy = null;
+let dummyTime = 0;
 function startSolo() {
   solo = true;
   net.myId = 'p0';
@@ -192,10 +199,11 @@ function startSolo() {
   dummy = getRemote('p1');
   match.tryStart();
 }
-function updateDummy(t) {
+function updateDummy(dt) {
   // Le mannequin fait des allers-retours de l'autre côté de la salle
   if (!dummy || !dummy.alive) return;
-  dummy.pushState({ p: [Math.sin(t * 0.8) * 6, 0, -7], yaw: Math.PI, pitch: 0 });
+  if (!abilities.isStopped('p1')) dummyTime += dt; // figé (Tiers temps) ou endormi (GHB) : il s'arrête
+  dummy.pushState({ p: [Math.sin(dummyTime * 0.8) * 6, 0, -7], yaw: Math.PI, pitch: 0 });
 }
 
 // ---------- Menu ----------
@@ -248,6 +256,16 @@ const abilities = new Abilities({
   canAct: () => match.canAct,
 });
 match.abilities = abilities;
+combat.canShoot = () => abilities.canShoot();             // figé, endormi, pancarte levée, pipi…
+combat.isInvincible = (id) => abilities.isInvincible(id); // pancarte de Mael
+
+// Vision floue (Tiers temps de Mael) : on floute l'image 3D, pas l'interface
+let blurPx = 0;
+function setBlur(px) {
+  if (px === blurPx) return;
+  blurPx = px;
+  renderer.domElement.style.filter = px ? `blur(${px}px)` : '';
+}
 
 // ---------- 2c2 : un joueur éliminé regarde son coéquipier (caméra derrière lui) ----------
 function spectate() {
@@ -276,11 +294,15 @@ function loop() {
   const dt = Math.min(clock.getDelta(), 0.05); // évite les gros sauts si l'onglet a été en pause
   // La physique continue en pause (gravité), mais sans lire les touches.
   // Pendant l'écran de choix et la victoire, on ne bouge pas.
-  const frozen = match.phase === 'pick' || match.phase === 'victory';
-  player.update(dt, input.locked && !frozen ? input : NO_INPUT);
+  const waiting = match.phase === 'pick' || match.phase === 'victory';
+  let controls = input.locked && !waiting ? input : NO_INPUT;
+  if (controls === input && !abilities.canLook()) controls = ASLEEP;
+  else if (controls === input && !abilities.canMove()) controls = LOOK_ONLY;
+  player.speedFactor = abilities.speedFactor(); // très lent avec la pancarte levée
+  player.update(dt, controls);
   spectate();
   sendState(dt);
-  updateDummy(clock.elapsedTime);
+  updateDummy(dt);
   for (const r of remotes.values()) r.update(dt);
   match.update();
   match.tick();
@@ -292,8 +314,12 @@ function loop() {
     speed: Math.hypot(player.velocity.x, player.velocity.z) * (player.onGround ? 1 : 0.2),
     charge: combat.charge,
     boomerangOut: !!combat.boomerangOut,
-    visible: player.alive && match.phase !== 'pick',
+    visible: player.alive && match.phase !== 'pick' && !abilities.handsBusy(), // arme rangée : pancarte, pipi
   });
+  // Effets des capacités sur l'écran : flou, figé, endormi
+  const blurLeft = abilities.blurUntil - performance.now() / 1000;
+  setBlur(player.alive && blurLeft > 0 ? Math.ceil(7 * Math.min(1, blurLeft / 0.6)) : 0);
+  ui.setStatus({ frozen: player.alive && abilities.frozen, asleep: player.alive && abilities.asleep });
 
   renderer.render(scene, camera);
 

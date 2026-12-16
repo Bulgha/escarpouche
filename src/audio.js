@@ -161,8 +161,39 @@ class Sfx {
       case 'pop':
         this.tone(300, 0.09, { ...o, to: 900, vol: 0.3 });
         break;
-      case 'shield':
-        this.tone(300, 0.3, { ...o, type: 'triangle', to: 700, vol: 0.3 });
+      case 'sign': // Mael lève sa pancarte : coups de sifflet de manif
+        this.tone(2100, 0.12, { ...o, type: 'square', vol: 0.1 });
+        this.tone(2100, 0.25, { ...o, type: 'square', vol: 0.1, delay: 0.18 });
+        this.noise(0.2, { ...o, filter: 'bandpass', freq: 700, to: 300, vol: 0.3 });
+        break;
+      case 'tiersTemps': // le temps ralentit
+        this.tone(700, 1.0, { ...o, type: 'sawtooth', to: 110, vol: 0.18, attack: 0.05 });
+        this.tone(1050, 1.0, { ...o, type: 'triangle', to: 160, vol: 0.12, attack: 0.05 });
+        break;
+      case 'castle': // grondement du sol puis fanfare
+        this.noise(0.8, { ...o, freq: 220, to: 50, vol: 1.0, attack: 0.05 });
+        [523, 659, 784].forEach((f, i) => this.tone(f, 0.14, { ...o, type: 'triangle', vol: 0.3, delay: 0.35 + i * 0.12 }));
+        this.tone(1047, 0.45, { ...o, type: 'triangle', vol: 0.3, delay: 0.71 });
+        break;
+      case 'glass': // verre posé par terre
+        this.tone(3200, 0.1, { ...o, type: 'triangle', vol: 0.2 });
+        this.tone(4300, 0.08, { ...o, type: 'triangle', vol: 0.12, delay: 0.03 });
+        break;
+      case 'glassBreak':
+        this.noise(0.3, { ...o, filter: 'highpass', freq: 2500, to: 6000, vol: 0.5 });
+        this.tone(2700, 0.06, { ...o, type: 'triangle', vol: 0.2 });
+        break;
+      case 'sleep': // on s'endort (entendu seulement par le dormeur)
+        this.tone(520, 1.1, { type: 'sine', to: 110, vol: 0.25, attack: 0.05 });
+        this.noise(0.9, { freq: 320, vol: 0.2, attack: 0.4, delay: 0.6 });
+        break;
+      case 'kid': // l'enfant arrive : « youpi ! »
+        this.tone(700, 0.14, { ...o, type: 'triangle', to: 1100, vol: 0.3 });
+        this.tone(900, 0.22, { ...o, type: 'triangle', to: 1500, vol: 0.3, delay: 0.15 });
+        break;
+      case 'lollipop': // coup de sucette
+        this.tone(520, 0.09, { ...o, type: 'square', to: 190, vol: 0.18 });
+        this.noise(0.06, { ...o, freq: 900, vol: 0.3 });
         break;
       case 'block':
         this.tone(2000, 0.18, { ...o, type: 'triangle', vol: 0.25 });
@@ -186,35 +217,66 @@ class Sfx {
     }
   }
 
-  // Bourdonnement continu (générateur) : renvoie un objet à arrêter avec .stop()
-  hum(pos) {
-    const handle = { pos, stop: () => {} };
+  // Son continu placé dans l'espace. build(sortie) crée les sources reliées à `sortie`
+  // et les renvoie. Renvoie un objet { pos, stop() } : on peut déplacer pos, le son suit.
+  loop(pos, vol, build) {
+    const handle = { pos, vol, stop: () => {} };
     if (!this.ctx || this.ctx.state !== 'running') return handle;
-    const osc = this.ctx.createOscillator();
-    osc.type = 'sawtooth';
-    osc.frequency.value = 100;
-    const f = this.ctx.createBiquadFilter();
-    f.type = 'lowpass'; f.frequency.value = 500;
-    const trem = this.ctx.createGain();
-    const lfo = this.ctx.createOscillator();
-    lfo.frequency.value = 8;
-    const lfoGain = this.ctx.createGain();
-    lfoGain.gain.value = 0.4;
-    lfo.connect(lfoGain).connect(trem.gain);
-    trem.gain.value = 0.6;
     const g = this.ctx.createGain();
     const pan = this.ctx.createStereoPanner();
-    osc.connect(f).connect(trem).connect(g).connect(pan).connect(this.master);
-    osc.start(); lfo.start();
+    g.connect(pan).connect(this.master);
+    this.place(g, pan, pos, vol);
+    const sources = build(g);
+    sources.forEach((s) => s.start());
     handle.g = g; handle.pan = pan;
-    handle.stop = () => { osc.stop(); lfo.stop(); g.disconnect(); this.hums.delete(handle); };
+    handle.stop = () => { sources.forEach((s) => s.stop()); g.disconnect(); this.hums.delete(handle); };
     this.hums.add(handle);
     return handle;
   }
 
+  // Tremblement du volume (oscillateur lent branché sur un gain)
+  wobble(gainNode, rate, depth) {
+    const lfo = this.ctx.createOscillator();
+    lfo.frequency.value = rate;
+    const lfoGain = this.ctx.createGain();
+    lfoGain.gain.value = depth;
+    lfo.connect(lfoGain).connect(gainNode.gain);
+    return lfo;
+  }
+
+  // Bourdonnement continu (générateur de Hugues)
+  hum(pos) {
+    return this.loop(pos, 0.15, (out) => {
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.value = 100;
+      const f = this.ctx.createBiquadFilter();
+      f.type = 'lowpass'; f.frequency.value = 500;
+      const trem = this.ctx.createGain();
+      trem.gain.value = 0.6;
+      osc.connect(f).connect(trem).connect(out);
+      return [osc, this.wobble(trem, 8, 0.4)];
+    });
+  }
+
+  // Bruit d'eau continu (pipi de Julien)
+  stream(pos) {
+    return this.loop(pos, 0.3, (out) => {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.noiseBuffer;
+      src.loop = true;
+      const f = this.ctx.createBiquadFilter();
+      f.type = 'bandpass'; f.frequency.value = 2300; f.Q.value = 0.9;
+      const trem = this.ctx.createGain();
+      trem.gain.value = 0.7;
+      src.connect(f).connect(trem).connect(out);
+      return [src, this.wobble(trem, 13, 0.3)];
+    });
+  }
+
   // Met à jour le volume des sons continus selon notre position
   update() {
-    for (const h of this.hums) this.place(h.g, h.pan, h.pos, 0.15);
+    for (const h of this.hums) this.place(h.g, h.pan, h.pos, h.vol);
   }
 }
 
