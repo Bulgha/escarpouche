@@ -20,6 +20,19 @@ export const MODEL_FILES = {
 };
 
 const loaded = {}; // nom → { scene, animations }
+const CHARACTERS = ['hugues', 'arthur', 'gaspouille'];
+
+// La peau et les vêtements des personnages n'indiquent pas s'ils sont en métal : le format .glb
+// les considère alors comme 100 % métal, ce qui les rend presque noirs (un métal ne fait que
+// refléter son entourage, et le jeu n'en a pas). On les rend mats, comme le reste de la carte.
+function makeMatte(root) {
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of [].concat(o.material)) {
+      if (m.metalness === 1 && !m.metalnessMap) m.metalness = 0;
+    }
+  });
+}
 
 // Charge en arrière-plan tous les modèles présents. Ne bloque jamais le jeu.
 export function preloadModels() {
@@ -38,6 +51,7 @@ function loadModel(loader, name, file, attempt) {
         return;
       }
       gltf.animations = gltf.animations.map(withoutStillTracks);
+      if (CHARACTERS.includes(name)) makeMatte(gltf.scene);
       loaded[name] = gltf;
       console.info(`Modèle chargé : ${file}`);
     },
