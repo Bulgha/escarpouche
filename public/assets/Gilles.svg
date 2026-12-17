@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="480" viewBox="0 0 400 480">
+  <!-- Visage provisoire de Gilles Roux (en attendant une photo Gilles.jpeg) -->
+  <defs>
+    <linearGradient id="fond" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#cfe7e1"/>
+      <stop offset="1" stop-color="#eef7f5"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="480" fill="url(#fond)"/>
+
+  <!-- Chemise et cou -->
+  <path d="M52 480 C 62 396, 126 362, 200 362 C 274 362, 338 396, 348 480 Z" fill="#6d7b8d"/>
+  <path d="M168 362 L 200 410 L 232 362 Z" fill="#e8eef4"/>
+  <rect x="168" y="290" width="64" height="72" fill="#d8a682"/>
+
+  <!-- Oreilles, tête -->
+  <ellipse cx="96" cy="214" rx="15" ry="25" fill="#e0ad89"/>
+  <ellipse cx="304" cy="214" rx="15" ry="25" fill="#e0ad89"/>
+  <ellipse cx="200" cy="200" rx="104" ry="124" fill="#e8b996"/>
+
+  <!-- Cheveux -->
+  <path d="M93 205 C 84 112, 138 60, 204 62 C 274 64, 318 112, 307 205
+           C 300 160, 280 132, 250 120 C 222 140, 166 146, 122 128 C 106 148, 98 172, 93 205 Z" fill="#5b4636"/>
+
+  <!-- Sourcils -->
+  <path d="M140 178 Q 162 168 186 174" stroke="#5b4636" stroke-width="8" fill="none" stroke-linecap="round"/>
+  <path d="M214 174 Q 238 168 260 178" stroke="#5b4636" stroke-width="8" fill="none" stroke-linecap="round"/>
+
+  <!-- Yeux -->
+  <ellipse cx="162" cy="205" rx="18" ry="12" fill="#fff"/>
+  <ellipse cx="238" cy="205" rx="18" ry="12" fill="#fff"/>
+  <circle cx="163" cy="207" r="7.5" fill="#2a1d14"/>
+  <circle cx="239" cy="207" r="7.5" fill="#2a1d14"/>
+
+  <!-- Nez, joues, sourire -->
+  <path d="M201 214 Q 190 246 206 251" stroke="#c98b68" stroke-width="5" fill="none" stroke-linecap="round"/>
+  <circle cx="140" cy="250" r="13" fill="#f2a0a0" opacity="0.4"/>
+  <circle cx="262" cy="250" r="13" fill="#f2a0a0" opacity="0.4"/>
+  <path d="M170 278 Q 200 298 230 278" stroke="#8a3f30" stroke-width="6" fill="none" stroke-linecap="round"/>
+</svg>

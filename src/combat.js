@@ -21,6 +21,18 @@ import { particles } from './effects.js';
 import { CHARACTERS } from './characters.js';
 import { sameTeam, teams } from './teams.js';
 
+// Fait dévier une direction au hasard, d'au plus `angle` radians (dans un cône autour d'elle)
+function deviate(dir, angle) {
+  if (angle <= 0) return;
+  const side = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0));
+  if (side.lengthSq() < 1e-6) side.set(1, 0, 0); // visée à la verticale
+  side.normalize();
+  const up = new THREE.Vector3().crossVectors(side, dir).normalize();
+  const turn = Math.random() * Math.PI * 2;
+  const amount = Math.tan(angle * Math.sqrt(Math.random())); // réparti dans tout le cône
+  dir.addScaledVector(side, Math.cos(turn) * amount).addScaledVector(up, Math.sin(turn) * amount).normalize();
+}
+
 export class Combat {
   constructor({ scene, colliders, net, player, camera, remotes, ui, isAuthority, canAct }) {
     Object.assign(this, { scene, colliders, net, player, camera, remotes, ui, isAuthority, canAct });
@@ -30,6 +42,7 @@ export class Combat {
     // Branchés sur les capacités (main.js) :
     this.canShoot = () => true;      // le joueur local peut-il tirer ? (figé, endormi, pancarte, pipi…)
     this.isInvincible = () => false; // hôte : ce joueur ignore-t-il les dégâts ? (pancarte de Mael)
+    this.aimSpread = () => 0;        // écart de visée au hasard, en radians (Tremblement de Gilles Roux)
 
     // État de l'arme du joueur local
     this.weapon = 'slingshot';
@@ -78,7 +91,9 @@ export class Combat {
 
     if (this.weapon === 'slingshot') {
       const W = CONFIG.weapons.slingshot;
-      if (pressed && this.cooldown === 0) { this.charging = true; this.charge = 0; }
+      // Clic maintenu : la charge démarre dès que le lance-pierre est prêt
+      // (pas besoin de relâcher puis de rappuyer si on a cliqué pendant le rechargement)
+      if (down && !this.charging && this.cooldown === 0) { this.charging = true; this.charge = 0; }
       if (this.charging && down) this.charge = Math.min(1, this.charge + dt / W.fullChargeTime);
       if (this.charging && released) {
         this.fire(this.charge);
@@ -102,6 +117,7 @@ export class Combat {
     const dir = new THREE.Vector3();
     this.camera.updateMatrixWorld(); // direction de visée exacte à l'instant du tir
     this.camera.getWorldDirection(dir);
+    deviate(dir, this.aimSpread());  // arme qui tremble : le tir part un peu de travers
     const origin = this.camera.position.clone().addScaledVector(dir, 0.5);
     origin.y -= 0.1;
     const pid = `${this.myId}-${this.pidCounter++}`;

@@ -4,7 +4,8 @@
 //     mais très lent et ne peut pas tirer. Il la baisse en réappuyant sur A,
 //     sinon elle se baisse toute seule au bout de 8 s. La recharge part quand elle est baissée.
 // E - Tiers temps : tous les adversaires sont figés 3 s (ni bouger, ni tirer : ils peuvent
-//     seulement tourner la tête), mais Mael se bave dessus et voit tout flou pendant 3 s.
+//     seulement tourner la tête), mais Mael se bave dessus : il voit tout flou pendant 3 s,
+//     avec de la bave sur son écran pendant 1,5 s.
 //
 // Messages : signUp {}   signDown {}   tiersTemps {}
 // L'hôte sait qui tient une pancarte : c'est lui qui refuse les dégâts (voir combat.js).
@@ -13,7 +14,6 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { sfx } from '../audio.js';
 import { particles } from '../effects.js';
-import { sameTeam } from '../teams.js';
 import { now, forward, mat, disposeTree } from './common.js';
 
 const M = CONFIG.characters.mael;
@@ -25,7 +25,7 @@ export class MaelAbilities {
     this.drooling = new Map(); // id → heure de fin de la bave (effet visuel)
     this.droolTimer = 0;
     // Pancarte vue à la première personne : on en voit le bas, en haut de l'écran
-    this.viewSign = makeSign({ stick: false });
+    this.viewSign = makeSign({ stick: false, oneLine: true });
     this.viewSign.position.set(0, 1.0, -1.3);
     this.viewSign.rotation.x = 0.3;
     this.viewSign.visible = false;
@@ -83,13 +83,12 @@ export class MaelAbilities {
   applyTiersTemps(caster) {
     const T = M.tiersTemps;
     const { ctx } = this;
-    for (const id of ctx.combat.allPlayerIds()) {
-      if (sameTeam(id, caster) || ctx.combat.alive.get(id) === false) continue;
-      if (id === ctx.myId) ctx.freeze(T.freeze);
-      else ctx.showIcon(id, 'frozen', T.freeze);
-    }
+    ctx.hitAllEnemies(caster, 'frozen', T.freeze, () => ctx.freeze(T.freeze));
     ctx.gaspouille.freezeKids(caster, T.freeze); // les enfants de Gaspouille aussi
-    if (caster === ctx.myId) ctx.blurUntil = now() + T.blur;
+    if (caster === ctx.myId) {
+      ctx.blurUntil = now() + T.blur;
+      ctx.ui.drool(T.drool * 1000); // de la bave coule sur son écran
+    }
     this.drooling.set(caster, now() + T.blur);
     sfx.play('tiersTemps', ctx.combat.positionOf(caster)?.clone());
   }
@@ -134,32 +133,44 @@ export class MaelAbilities {
 }
 
 // ---------------- Pancarte de manifestation ----------------
-let signTexture = null;
-function getSignTexture() {
-  if (signTexture) return signTexture;
+// Carton écrit au gros feutre noir, comme sur l'illustration de Mael : « + DE CAVU ».
+// À la première personne, Mael ne voit que le bas du panneau : le texte y tient sur une ligne.
+const signTextures = {};
+const MARKER = '"Comic Sans MS", "Chalkboard SE", system-ui, sans-serif';
+function getSignTexture(oneLine) {
+  const key = oneLine ? 'oneLine' : 'twoLines';
+  if (signTextures[key]) return signTextures[key];
   const c = document.createElement('canvas');
   c.width = 256; c.height = 160;
   const g = c.getContext('2d');
-  g.fillStyle = '#fbfbf5';
+  g.fillStyle = '#d9b98c'; // carton
   g.fillRect(0, 0, 256, 160);
-  g.strokeStyle = '#d0312d';
-  g.lineWidth = 10;
-  g.strokeRect(5, 5, 246, 150);
-  g.fillStyle = '#d0312d';
-  g.font = 'bold 92px system-ui, sans-serif';
+  g.strokeStyle = 'rgba(120, 85, 45, 0.45)'; // bords plus sombres
+  g.lineWidth = 8;
+  g.strokeRect(4, 4, 248, 152);
+  g.fillStyle = '#151515';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.fillText('NON !', 128, 84);
-  signTexture = new THREE.CanvasTexture(c);
-  signTexture.colorSpace = THREE.SRGBColorSpace;
-  return signTexture;
+  // Texte écrit en gros, réduit s'il dépasse du carton (la police change selon l'ordinateur)
+  const write = (text, size, y) => {
+    g.font = `900 ${size}px ${MARKER}`;
+    const width = g.measureText(text).width;
+    if (width > 232) g.font = `900 ${Math.floor(size * 232 / width)}px ${MARKER}`;
+    g.fillText(text, 128, y);
+  };
+  if (oneLine) write('+ DE CAVU', 46, 120);
+  else { write('+ DE', 54, 50); write('CAVU', 64, 112); }
+  const texture = new THREE.CanvasTexture(c);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  signTextures[key] = texture;
+  return texture;
 }
 
 // Panneau (texte des deux côtés) + manche. Le bas du manche est à y = 0.
-function makeSign({ stick }) {
+function makeSign({ stick, oneLine = false }) {
   const group = new THREE.Group();
-  const text = new THREE.MeshStandardMaterial({ map: getSignTexture(), roughness: 0.9 });
-  const edge = mat(0xe8e2cf);
+  const text = new THREE.MeshStandardMaterial({ map: getSignTexture(oneLine), roughness: 0.9 });
+  const edge = mat(0xc9a676);
   // ordre des faces d'une boîte : +x, -x, +y, -y, +z (arrière), -z (avant)
   const board = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.56, 0.03), [edge, edge, edge, edge, text, text]);
   board.position.y = stick ? 1.0 : 0;

@@ -5,7 +5,8 @@ Personnages (animés) — fabriqués par blender\animer.ps1 à partir des modèl
   arthur.glb       personnage Arthur
   gaspouille.glb   personnage Gaspouille
 Pour les refaire après avoir modifié un modèle d'origine, voir le README (section « Personnages animés »).
-Julien et Mael n'ont pas encore de modèle : ils ont une forme simple avec la photo de leur visage.
+Julien, Mael, Victor et Gilles Roux n'ont pas encore de modèle : ils ont une forme simple avec leur
+visage (photo pour Julien, Mael et Victor, dessin provisoire pour Gilles Roux).
 
 Objets facultatifs — dépose-les ici, le jeu les utilise à la place des formes simples :
   generateur.glb   générateur de tension de Hugues

@@ -7,7 +7,7 @@ html, body {
   color: #fff;
 }
 
-canvas { display: block; }
+canvas { display: block; transition: transform 0.3s ease; } /* vue aplatie : l'image s'écrase en douceur */
 
 #hud {
   position: fixed;
@@ -178,6 +178,69 @@ input {
   background: rgba(4, 6, 16, 0.94);
 }
 
+/* Jägerbomb (Julien) : lumières de soirée qui clignotent, au plus 2,5 changements par seconde
+   (sous la limite de 3 éclairs par seconde recommandée pour les personnes épileptiques) */
+#fx-drunk {
+  position: absolute; inset: 0; display: none;
+  flex-direction: column; align-items: center; justify-content: flex-start; padding-top: 12vh;
+  font-size: 44px; font-weight: 900; letter-spacing: 4px; color: #ff8ce8; text-shadow: 0 2px 8px #000;
+  animation: strobe 1.6s steps(1) infinite;
+}
+#fx-drunk.show { display: flex; }
+#fx-drunk small { font-size: 18px; font-weight: 400; letter-spacing: 1px; color: #fff; }
+@keyframes strobe {
+  0% { background: rgba(255, 40, 200, 0.3); }
+  25% { background: rgba(0, 0, 20, 0.35); }
+  50% { background: rgba(20, 255, 160, 0.26); }
+  75% { background: rgba(0, 0, 20, 0.35); }
+}
+
+/* Écran cassé (Gilles Roux) et bave (Mael) */
+#fx-cracked, #fx-drool { position: absolute; inset: 0; display: none; overflow: hidden; }
+#fx-cracked.show, #fx-drool.show { display: block; }
+#fx-cracked svg { display: block; width: 100%; height: 100%; }
+#fx-cracked path { fill: none; stroke-linejoin: round; stroke-linecap: round; }
+#fx-cracked .shadow path { stroke: rgba(0, 0, 0, 0.45); stroke-width: 5; transform: translate(2px, 2px); }
+#fx-cracked .lines path { stroke: rgba(255, 255, 255, 0.9); stroke-width: 2.5; }
+#fx-cracked .fine path { stroke: rgba(255, 255, 255, 0.6); stroke-width: 1.2; }
+#fx-drool svg { position: absolute; left: 0; width: 100%; }
+#fx-drool .top { top: 0; height: 48%; }
+#fx-drool .bottom { bottom: 0; height: 30%; }
+#fx-drool .slime path, #fx-drool .slime ellipse { stroke: rgba(60, 100, 130, 0.55); stroke-width: 2.5; }
+#fx-drool .slime .shine { fill: none; stroke: rgba(255, 255, 255, 0.9); stroke-width: 4; stroke-linecap: round; }
+#fx-drool .slime .film { stroke: none; }
+#fx-drool .glint { fill: #fff; }
+#fx-drool .bubble { fill: rgba(255, 255, 255, 0.3); stroke: rgba(255, 255, 255, 0.95); stroke-width: 1.5; }
+#fx-drool.show { animation: drool-fade var(--d, 1.5s) linear forwards; }
+#fx-drool .drip { transform-box: fill-box; transform-origin: top; animation: drip var(--d, 1.5s) ease-in forwards; }
+#fx-drool .blob { transform-box: fill-box; transform-origin: bottom; animation: blob 0.35s ease-out; }
+@keyframes drip { from { transform: scaleY(0.3); } to { transform: scaleY(1); } }
+@keyframes blob { from { transform: scale(0.6, 0.15); } }
+@keyframes drool-fade { 0% { opacity: 0; } 8%, 70% { opacity: 1; } 100% { opacity: 0; } }
+
+/* Question de merde (Victor) : en haut de l'écran, au-dessus de la vue aplatie */
+#question {
+  position: absolute; top: 62px; left: 50%; transform: translateX(-50%);
+  width: min(820px, 92vw); box-sizing: border-box; padding: 10px 18px 12px;
+  border-radius: 12px; border: 3px solid #ffd23f;
+  background: rgba(10, 15, 25, 0.92); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+  text-align: center;
+}
+#question.ok { border-color: #2fbf71; }
+#question.ko { border-color: #e5484d; }
+#q-head { font-size: 13px; font-weight: 900; letter-spacing: 3px; color: #ffd23f; }
+#q-timer { margin-left: 8px; color: #fff; }
+#q-text { font-size: 24px; font-weight: 800; margin: 6px 0 10px; }
+#q-answers { display: flex; gap: 10px; }
+.q-answer {
+  flex: 1; padding: 8px 10px; border-radius: 8px;
+  background: #1f2937; border: 2px solid #4a5568;
+  font-size: 18px; font-weight: 600;
+}
+.q-answer.right { border-color: #2fbf71; background: #1e4d36; }
+.q-answer.wrong { border-color: #e5484d; background: #5a2328; }
+#q-note { display: block; margin-top: 8px; font-size: 13px; opacity: 0.85; }
+
 /* ---------- Écran de choix et victoire ---------- */
 .overlay {
   position: fixed; inset: 0;
@@ -198,14 +261,29 @@ input {
 
 .cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; max-width: 96vw; }
 .card {
-  width: 150px; padding: 10px; border-radius: 10px;
+  width: 140px; padding: 10px; border-radius: 10px;
   background: #1f2937; border: 3px solid transparent;
   cursor: pointer; text-align: center; font-size: 14px; color: #fff;
   font-weight: 400;
 }
 .card:hover { background: #2a3646; filter: none; }
 .card.selected { border-color: #2fbf71; background: #213a30; }
-.card img { width: 100%; height: 140px; object-fit: cover; object-position: top; border-radius: 6px; background: #fff; }
+/* Image de la carte (format 2:3) : illustration, sinon étiquette « Bonjour, je suis… » */
+.card .art {
+  position: relative; width: 100%; aspect-ratio: 2 / 3; border-radius: 6px; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(160deg, var(--c), #10151d 130%);
+}
+.card .art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.card .art .tag {
+  width: 90%; padding-bottom: 10px; border-radius: 8px; overflow: hidden; transform: rotate(-4deg);
+  background: #fff; color: #1b1b1b; font-size: 17px; font-weight: 800; line-height: 1.15;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+}
+.card .art .tag small {
+  display: block; margin-bottom: 8px; padding: 5px 0;
+  background: var(--c); color: #fff; font-size: 8px; letter-spacing: 0.5px; text-transform: uppercase; white-space: nowrap;
+}
 .card b { display: block; font-size: 18px; margin: 6px 0 2px; }
 .card span { opacity: 0.7; font-size: 12px; }
 
@@ -235,7 +313,7 @@ input {
   text-align: center; font-size: 14px;
 }
 .ability.ready { border-color: #2fbf71; }
-.ability kbd {
+.ability kbd, .q-answer kbd {
   display: inline-block; min-width: 18px; padding: 0 5px; margin-right: 6px;
   border-radius: 4px; background: #fff; color: #111; font-weight: 800; font-family: inherit;
 }

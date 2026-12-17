@@ -13,11 +13,12 @@ const WEAPON_DESC = {
 };
 
 export class UI {
-  constructor({ onHost, onJoin, onSolo, onPlay, onChoose, onRematch, onTeam, onStart }) {
+  constructor({ onHost, onJoin, onSolo, onPlay, onChoose, onRematch, onTeam, onStart, onQuit }) {
     this.menu = $('menu');
     this.locked = false;
     this.paused = false; // Échap pendant une manche
     this.phase = 'waiting';
+    this.fx = {};        // effets affichés à l'écran (figé, endormi, bourré, écran cassé)
 
     // "Créer une partie" affiche le choix du mode, puis on crée la partie
     $('btn-host').onclick = () => $('mode-choice').classList.toggle('hidden');
@@ -33,6 +34,7 @@ export class UI {
     $('code-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btn-join').click(); });
     $('btn-solo').onclick = onSolo;
     $('btn-play').onclick = onPlay;
+    $('btn-quit').onclick = onQuit;
     $('btn-rematch').onclick = () => {
       onRematch();
       $('victory-note').textContent = 'Demande envoyée…';
@@ -40,7 +42,7 @@ export class UI {
 
     // Cartes de l'écran de choix
     for (const [key, ch] of Object.entries(CHARACTERS)) {
-      const card = makeCard(`<img src="${ch.portrait}" alt=""><b>${ch.name}</b><span>${ch.abilities.join(' · ')}</span>`);
+      const card = makeCard(`${cardArt(ch)}<b>${ch.name}</b><span>${ch.abilities.join(' · ')}</span>`);
       card.dataset.kind = 'character';
       card.dataset.value = key;
       card.onclick = () => onChoose('character', key);
@@ -80,7 +82,10 @@ export class UI {
     $('click-hint').classList.toggle('show', this.inRound && !this.locked && !this.paused && !this.dead);
     // Pas de bouton "Jouer" dans le salon (la manche démarre toute seule) : seulement "Reprendre" en pause
     $('btn-play').classList.toggle('hidden', !this.inRound);
+    $('btn-quit').classList.toggle('hidden', !this.solo); // entraînement : retour au menu d'accueil
   }
+
+  setSolo(solo) { this.solo = solo; this.refresh(); }
 
   // Salon : mode 1c1 (rien à choisir) ou 2c2 (deux équipes de deux, au choix)
   showTeams({ mode, teams, myId, isHost, canStart }) {
@@ -175,11 +180,57 @@ export class UI {
 
   flashDamage() { flash($('damage-flash'), 100); }
 
-  // Effets des capacités adverses sur l'écran : figé (Tiers temps de Mael), endormi (GHB de Gaspouille)
-  setStatus({ frozen, asleep }) {
-    if (frozen !== this._frozen) { this._frozen = frozen; $('fx-frozen').classList.toggle('show', frozen); }
-    if (asleep !== this._asleep) { this._asleep = asleep; $('fx-sleep').classList.toggle('show', asleep); }
+  // Effets des capacités adverses sur l'écran (élément #fx-<nom>) :
+  // frozen = figé (Tiers temps), sleep = endormi (GHB), drunk = bourré (Jägerbomb), cracked = écran cassé
+  setStatus(states) {
+    for (const [name, on] of Object.entries(states)) {
+      if (this.fx[name] === on) continue;
+      this.fx[name] = on;
+      $(`fx-${name}`).classList.toggle('show', on);
+      if (on && name === 'cracked') {
+        // L'impact n'est jamais au même endroit
+        const x = Math.round(Math.random() * 24 - 12), y = Math.round(Math.random() * 20 - 10);
+        $('fx-cracked').firstElementChild.style.transform = `translate(${x}%, ${y}%) scaleX(${Math.random() < 0.5 ? -1 : 1})`;
+      }
+    }
   }
+
+  // Bave sur l'écran de Mael (Tiers temps) pendant `ms` millisecondes
+  drool(ms) {
+    const el = $('fx-drool');
+    el.classList.remove('show');
+    void el.offsetWidth; // relance l'animation depuis le début
+    el.style.setProperty('--d', `${ms}ms`);
+    el.classList.add('show');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove('show'), ms);
+  }
+
+  // Question de merde (Victor) : la question et ses réponses (touches 1, 2, 3…)
+  showQuestion(text, answers) {
+    $('q-text').textContent = text;
+    const list = $('q-answers');
+    list.innerHTML = '';
+    answers.forEach((answer, i) => {
+      const el = document.createElement('div');
+      el.className = 'q-answer';
+      el.innerHTML = `<kbd>${i + 1}</kbd>`;
+      el.append(answer); // texte brut (pas de HTML)
+      list.append(el);
+    });
+    $('q-note').textContent = `Réponds avec les touches ${answers.map((_, i) => i + 1).join(', ')} : bonne réponse = ta vue redevient normale`;
+    $('question').className = '';
+  }
+  setQuestionTimer(s) { $('q-timer').textContent = `${s} s`; }
+  // choice : réponse choisie (-1 = trop tard) ; la bonne réponse s'affiche en vert
+  questionResult(choice, correct, text, ok) {
+    const items = $('q-answers').children;
+    items[correct]?.classList.add('right');
+    if (choice >= 0 && choice !== correct) items[choice]?.classList.add('wrong');
+    $('q-note').textContent = text;
+    $('question').classList.add(ok ? 'ok' : 'ko');
+  }
+  hideQuestion() { $('question').classList.add('hidden'); }
 
   killMessage(text) {
     if (!text) return;
@@ -200,6 +251,14 @@ export class UI {
       `<div class="ability${a.ready ? ' ready' : ''}"><kbd>${a.key}</kbd>${a.name}<small>${a.state}</small></div>`).join('');
     if (html !== this._abilitiesHtml) $('abilities').innerHTML = this._abilitiesHtml = html;
   }
+}
+
+// Image d'une carte de personnage (format 2:3) : son illustration si elle existe,
+// sinon une étiquette à son nom (aussi affichée si l'illustration n'arrive pas à se charger)
+function cardArt(ch) {
+  const color = `#${ch.color.toString(16).padStart(6, '0')}`;
+  const img = ch.illustration ? `<img src="${ch.illustration}" alt="" onerror="this.remove()">` : '';
+  return `<div class="art" style="--c: ${color}"><div class="tag"><small>Bonjour, je suis</small>${ch.name}</div>${img}</div>`;
 }
 
 function makeCard(html) {

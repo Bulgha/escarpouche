@@ -160,6 +160,21 @@ function buildSimple(key) {
   parts.head = head;
   root.add(head);
 
+  // Écharpe autour du cou (Victor), avec un pan rayé qui pend devant
+  if (ch.scarf) {
+    const wool = mat(ch.scarf), stripes = mat(ch.scarfStripe ?? ch.scarf);
+    const collar = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.14, 0.38), wool);
+    collar.position.y = 1.47;
+    const end = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.42, 0.05), wool);
+    end.position.set(0.12, 1.22, -0.18);
+    root.add(collar, end);
+    for (const y of [1.3, 1.16]) {
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.125, 0.05, 0.055), stripes);
+      stripe.position.set(0.12, y, -0.18);
+      root.add(stripe);
+    }
+  }
+
   root.traverse((m) => { if (m.isMesh) m.castShadow = true; });
   return parts;
 }

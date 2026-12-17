@@ -11,7 +11,104 @@
       <div id="crosshair"></div>
       <div id="hitmarker"></div>
       <div id="damage-flash"></div>
+      <!-- Écran cassé (Gilles Roux) : fissures autour d'un point d'impact -->
+      <div id="fx-cracked">
+        <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+          <defs>
+            <radialGradient id="voile" cx="990" cy="380" r="260" gradientUnits="userSpaceOnUse">
+              <stop offset="0" stop-color="#fff" stop-opacity="0.55"/>
+              <stop offset="0.35" stop-color="#fff" stop-opacity="0.18"/>
+              <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <circle cx="990" cy="380" r="260" fill="url(#voile)"/>
+          <g class="shadow">
+            <path d="M990 380 L1060 300 L1140 252 L1262 160 L1392 62 L1470 -10
+                     M990 380 L1082 372 L1212 358 L1372 388 L1620 370
+                     M990 380 L1068 452 L1150 522 L1262 640 L1338 762 L1420 910
+                     M990 380 L1002 470 L1022 592 L990 722 L1012 910
+                     M990 380 L930 452 L858 540 L760 652 L642 780 L560 910
+                     M990 380 L908 402 L790 432 L620 470 L420 522 L-10 600
+                     M990 380 L918 328 L820 280 L660 198 L480 108 L330 -10
+                     M990 380 L978 290 L958 190 L990 82 L968 -10
+                     M1030 345 L1046 386 L1030 426 L994 442 L950 426 L934 386 L950 346 L990 330 Z
+                     M1102 282 L1138 334 L1152 392 L1130 452 L1100 492
+                     M906 474 L866 420 L860 368 L882 306 L920 268
+                     M1262 160 L1300 230 L1372 388 M760 652 L700 560 L620 470 M1150 522 L1240 500"/>
+          </g>
+          <g class="lines">
+            <path d="M990 380 L1060 300 L1140 252 L1262 160 L1392 62 L1470 -10
+                     M990 380 L1082 372 L1212 358 L1372 388 L1620 370
+                     M990 380 L1068 452 L1150 522 L1262 640 L1338 762 L1420 910
+                     M990 380 L1002 470 L1022 592 L990 722 L1012 910
+                     M990 380 L930 452 L858 540 L760 652 L642 780 L560 910
+                     M990 380 L908 402 L790 432 L620 470 L420 522 L-10 600
+                     M990 380 L918 328 L820 280 L660 198 L480 108 L330 -10
+                     M990 380 L978 290 L958 190 L990 82 L968 -10
+                     M1030 345 L1046 386 L1030 426 L994 442 L950 426 L934 386 L950 346 L990 330 Z
+                     M1102 282 L1138 334 L1152 392 L1130 452 L1100 492
+                     M906 474 L866 420 L860 368 L882 306 L920 268
+                     M1262 160 L1300 230 L1372 388 M760 652 L700 560 L620 470 M1150 522 L1240 500"/>
+          </g>
+          <g class="fine">
+            <path d="M1040 330 L1110 330 M1060 300 L1090 240 M1212 358 L1250 300 M1068 452 L1120 470
+                     M1022 592 L1080 610 M858 540 L820 500 M790 432 L760 380 M820 280 L840 230
+                     M958 190 L900 160 M1338 762 L1400 740 M642 780 L600 720 M420 522 L400 600"/>
+          </g>
+          <circle cx="990" cy="380" r="9" fill="#fff" opacity="0.9"/>
+        </svg>
+      </div>
+      <!-- Bave de Mael sur son propre écran (Tiers temps) -->
+      <div id="fx-drool">
+        <!-- En haut : un film de bave d'où coulent des gouttes -->
+        <svg class="top" viewBox="0 0 1600 420" preserveAspectRatio="xMidYMin slice">
+          <defs>
+            <linearGradient id="bave" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#cfe6f7" stop-opacity="0.6"/>
+              <stop offset="0.45" stop-color="#ffffff" stop-opacity="0.88"/>
+              <stop offset="1" stop-color="#bcd9ee" stop-opacity="0.65"/>
+            </linearGradient>
+          </defs>
+          <g class="slime" fill="url(#bave)">
+            <g class="drip"><path d="M84 0 C84 40 94 153.9 94 193.9 A21.6 21.6 0 1 0 126 193.9 C126 153.9 136 40 136 0 Z"/><path class="shine" d="M102.8 34 L102.8 187.9"/><circle class="glint" cx="101.4" cy="205.2" r="4.8"/></g>
+            <g class="drip"><path d="M284 0 C284 40 290 67.4 290 107.4 A13.5 13.5 0 1 0 310 107.4 C310 67.4 316 40 316 0 Z"/><path class="shine" d="M295.5 34 L295.5 101.4"/><circle class="glint" cx="294.6" cy="114.5" r="3"/></g>
+            <g class="drip"><path d="M440 0 C440 40 451 247.1 451 287.1 A25.7 25.7 0 1 0 489 287.1 C489 247.1 500 40 500 0 Z"/><path class="shine" d="M461.4 34 L461.4 281.1"/><circle class="glint" cx="459.7" cy="300.5" r="5.6"/></g>
+            <g class="drip"><path d="M672 0 C672 40 679 105.2 679 145.2 A14.9 14.9 0 1 0 701 145.2 C701 105.2 708 40 708 0 Z"/><path class="shine" d="M685 34 L685 139.2"/><circle class="glint" cx="684.1" cy="152.9" r="3.3"/></g>
+            <g class="drip"><path d="M856 0 C856 40 865 196.1 865 236.1 A20.3 20.3 0 1 0 895 236.1 C895 196.1 904 40 904 0 Z"/><path class="shine" d="M873.3 34 L873.3 230.1"/><circle class="glint" cx="871.9" cy="246.7" r="4.5"/></g>
+            <g class="drip"><path d="M1066 0 C1066 40 1071 49.7 1071 89.7 A12.2 12.2 0 1 0 1089 89.7 C1089 49.7 1094 40 1094 0 Z"/><path class="shine" d="M1076 34 L1076 83.7"/><circle class="glint" cx="1075.1" cy="96" r="2.7"/></g>
+            <g class="drip"><path d="M1212 0 C1212 40 1222 279.4 1222 319.4 A24.3 24.3 0 1 0 1258 319.4 C1258 279.4 1268 40 1268 0 Z"/><path class="shine" d="M1231.9 34 L1231.9 313.4"/><circle class="glint" cx="1230.3" cy="332.1" r="5.3"/></g>
+            <g class="drip"><path d="M1400 0 C1400 40 1408 132.9 1408 172.9 A16.2 16.2 0 1 0 1432 172.9 C1432 132.9 1440 40 1440 0 Z"/><path class="shine" d="M1414.6 34 L1414.6 166.9"/><circle class="glint" cx="1413.5" cy="181.4" r="3.6"/></g>
+            <g class="drip"><path d="M1515 0 C1515 40 1520 57.4 1520 97.4 A13.5 13.5 0 1 0 1540 97.4 C1540 57.4 1545 40 1545 0 Z"/><path class="shine" d="M1525.5 34 L1525.5 91.4"/><circle class="glint" cx="1524.6" cy="104.5" r="3"/></g>
+            <path class="film" d="M0 0 H1600 V28 C1570 44 1530 30 1490 36 C1440 44 1410 26 1360 30 C1310 34 1290 46 1240 40
+                     C1190 34 1160 24 1110 30 C1060 36 1030 46 980 38 C930 30 900 22 850 30 C800 38 770 46 720 38
+                     C670 30 640 22 590 30 C540 38 510 46 460 40 C410 34 380 24 330 30 C280 36 250 44 200 38
+                     C150 32 120 26 80 32 C50 36 20 40 0 34 Z"/>
+            <circle class="bubble" cx="200" cy="22" r="7"/><circle class="bubble" cx="214" cy="30" r="4"/>
+            <circle class="bubble" cx="640" cy="20" r="6"/><circle class="bubble" cx="1010" cy="24" r="8"/>
+            <circle class="bubble" cx="1300" cy="20" r="5"/><circle class="bubble" cx="1316" cy="28" r="3"/>
+          </g>
+        </svg>
+        <!-- En bas, au milieu : la bave qui sort de sa bouche -->
+        <svg class="bottom" viewBox="0 0 1600 260" preserveAspectRatio="xMidYMax slice">
+          <g class="slime blob" fill="url(#bave)">
+            <path d="M560 260 C576 214 628 182 690 188 C728 156 806 142 866 168 C930 150 1004 172 1026 214
+                     C1044 228 1056 246 1060 260 Z"/>
+            <ellipse cx="512" cy="244" rx="30" ry="18"/>
+            <ellipse cx="1104" cy="240" rx="22" ry="14"/>
+            <path class="shine" d="M650 214 C690 196 740 186 790 186"/>
+            <circle class="bubble" cx="726" cy="214" r="9"/><circle class="bubble" cx="804" cy="198" r="6"/>
+            <circle class="bubble" cx="902" cy="222" r="8"/><circle class="bubble" cx="978" cy="206" r="5"/>
+          </g>
+        </svg>
+      </div>
       <div id="fx-frozen">TIERS TEMPS<small>Tu es figé : tu peux seulement tourner la tête</small></div>
+      <div id="fx-drunk">JÄGERBOMB !<small>Tu es bourré : ta souris est inversée</small></div>
+      <div id="question" class="hidden">
+        <div id="q-head">QUESTION DE MERDE <span id="q-timer"></span></div>
+        <div id="q-text"></div>
+        <div id="q-answers"></div>
+        <small id="q-note"></small>
+      </div>
       <div id="fx-sleep">Zzz…<small>Tu as bu le GHB de Gaspouille</small></div>
       <div id="score"><span id="score-me">0</span> — <span id="score-them">0</span></div>
       <div id="killmsg"></div>
@@ -63,6 +160,7 @@
         <div id="teams" class="teams hidden"></div>
         <button id="btn-start" class="hidden">Lancer la partie</button>
         <button id="btn-play" class="hidden">Reprendre</button>
+        <button id="btn-quit" class="secondary hidden">Retour au menu</button>
       </div>
 
       <p id="error" class="error"></p>

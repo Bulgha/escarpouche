@@ -170,11 +170,6 @@ class Sfx {
         this.tone(700, 1.0, { ...o, type: 'sawtooth', to: 110, vol: 0.18, attack: 0.05 });
         this.tone(1050, 1.0, { ...o, type: 'triangle', to: 160, vol: 0.12, attack: 0.05 });
         break;
-      case 'castle': // grondement du sol puis fanfare
-        this.noise(0.8, { ...o, freq: 220, to: 50, vol: 1.0, attack: 0.05 });
-        [523, 659, 784].forEach((f, i) => this.tone(f, 0.14, { ...o, type: 'triangle', vol: 0.3, delay: 0.35 + i * 0.12 }));
-        this.tone(1047, 0.45, { ...o, type: 'triangle', vol: 0.3, delay: 0.71 });
-        break;
       case 'glass': // verre posé par terre
         this.tone(3200, 0.1, { ...o, type: 'triangle', vol: 0.2 });
         this.tone(4300, 0.08, { ...o, type: 'triangle', vol: 0.12, delay: 0.03 });
@@ -194,6 +189,40 @@ class Sfx {
       case 'lollipop': // coup de sucette
         this.tone(520, 0.09, { ...o, type: 'square', to: 190, vol: 0.18 });
         this.noise(0.06, { ...o, freq: 900, vol: 0.3 });
+        break;
+      case 'question': // Victor pose sa question : jingle de jeu télévisé
+        [784, 988, 1175, 1568].forEach((f, i) => this.tone(f, 0.12, { ...o, type: 'triangle', vol: 0.25, delay: i * 0.09 }));
+        break;
+      case 'right': // bonne réponse
+        this.tone(1047, 0.1, { ...o, type: 'triangle', vol: 0.3 });
+        this.tone(1568, 0.25, { ...o, type: 'triangle', vol: 0.3, delay: 0.1 });
+        break;
+      case 'wrong': // mauvaise réponse : buzzer
+        this.tone(110, 0.55, { ...o, type: 'sawtooth', vol: 0.3 });
+        this.tone(117, 0.55, { ...o, type: 'square', vol: 0.12 });
+        break;
+      case 'jagerbomb': // tchin, glouglou, ça pétille
+        this.tone(2600, 0.08, { ...o, type: 'triangle', vol: 0.25 });
+        this.tone(3400, 0.06, { ...o, type: 'triangle', vol: 0.18, delay: 0.03 });
+        this.tone(190, 0.1, { ...o, to: 120, vol: 0.35, delay: 0.18 });
+        this.tone(170, 0.1, { ...o, to: 110, vol: 0.35, delay: 0.32 });
+        this.noise(0.6, { ...o, filter: 'highpass', freq: 3500, to: 6500, vol: 0.18, delay: 0.4, attack: 0.05 });
+        break;
+      case 'tremor': // grondement du sol
+        this.noise(1.0, { ...o, freq: 140, to: 60, vol: 1.0, attack: 0.05 });
+        this.tone(42, 1.0, { ...o, type: 'sawtooth', vol: 0.3, attack: 0.05 });
+        break;
+      case 'crack': // verre qui se fissure
+        this.tone(1900, 0.05, { ...o, type: 'square', vol: 0.15 });
+        this.noise(0.35, { ...o, filter: 'highpass', freq: 3000, to: 7000, vol: 0.6 });
+        this.noise(0.15, { ...o, filter: 'bandpass', freq: 1200, vol: 0.4, delay: 0.03 });
+        break;
+      case 'scarf': // l'écharpe fouette l'air
+        this.noise(0.22, { ...o, filter: 'bandpass', freq: 600, to: 2400, q: 2, vol: 0.5, attack: 0.02 });
+        break;
+      case 'scarfHit': // attrapé !
+        this.tone(260, 0.16, { ...o, type: 'square', to: 820, vol: 0.18 });
+        this.noise(0.08, { ...o, freq: 1500, vol: 0.35 });
         break;
       case 'block':
         this.tone(2000, 0.18, { ...o, type: 'triangle', vol: 0.25 });

@@ -89,17 +89,18 @@ export class Viewmodel {
 
   kick() { this.recoil = 1; }
 
-  // state : { speed, charge, boomerangOut, visible }
-  update(dt, { speed = 0, charge = 0, boomerangOut = false, visible = true } = {}) {
+  // state : { speed, charge, boomerangOut, visible, shake }   shake : l'arme tremble (Tremblement)
+  update(dt, { speed = 0, charge = 0, boomerangOut = false, visible = true, shake = false } = {}) {
     this.root.visible = visible;
     this.time += dt * (2 + speed * 1.3);
     const bob = Math.min(1, speed / 7);
     this.recoil = Math.max(0, this.recoil - dt * 6);
+    const jitter = () => (shake ? (Math.random() - 0.5) : 0);
     this.root.position.set(
-      0.28 + Math.cos(this.time) * 0.012 * bob,
-      -0.27 + Math.abs(Math.sin(this.time)) * 0.018 * bob - this.recoil * 0.02,
+      0.28 + Math.cos(this.time) * 0.012 * bob + jitter() * 0.03,
+      -0.27 + Math.abs(Math.sin(this.time)) * 0.018 * bob - this.recoil * 0.02 + jitter() * 0.03,
       -0.55 + this.recoil * 0.08);
-    this.root.rotation.x = this.recoil * 0.15;
+    this.root.rotation.set(this.recoil * 0.15 + jitter() * 0.12, jitter() * 0.12, jitter() * 0.2);
 
     if (this.weapon === 'slingshot') {
       // L'élastique se tend vers l'arrière avec la charge

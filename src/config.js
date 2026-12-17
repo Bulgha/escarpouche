@@ -126,14 +126,9 @@ export const CONFIG = {
         speed: 8,              // vitesse du jet (m/s) : environ 5 m de portée
         width: 0.25,           // épaisseur du jet pour toucher
       },
-      castle: {
-        duration: 10,
+      jagerbomb: {
+        duration: 3,           // adversaires bourrés 3 s : écran qui clignote, souris inversée
         cooldown: 20,
-        distance: 2.2,         // posé à 2,2 m devant Julien
-        width: 3.2,
-        height: 2.5,           // plus haut qu'un joueur : on est à l'abri derrière
-        depth: 1.0,
-        riseTime: 0.5,         // temps pour sortir du sol
       },
     },
     mael: {
@@ -144,7 +139,36 @@ export const CONFIG = {
       },
       tiersTemps: {
         freeze: 3,             // adversaires figés 3 s (ni bouger, ni tirer)…
-        blur: 3,               // …et Mael voit flou pendant 3 s
+        blur: 3,               // …et Mael voit flou pendant 3 s…
+        drool: 1.5,            // …avec de la bave sur son écran pendant 1,5 s
+        cooldown: 20,
+      },
+    },
+    victor: {
+      question: {
+        cooldown: 20,
+        answerTime: 10,        // secondes pour répondre (les questions sont dans src/questions.js)
+        penalty: 4,            // mauvaise réponse ou trop tard : vue aplatie 4 s de plus
+        flatten: 0.25,         // vue aplatie : l'image ne fait plus que 25 % de la hauteur de l'écran
+      },
+      scarf: {
+        cooldown: 10,
+        range: 8,              // portée (m) : l'écharpe s'arrête aux murs et aux meubles
+        speed: 40,             // vitesse de l'écharpe (m/s)
+        width: 0.3,            // épaisseur de l'écharpe pour toucher (m)
+        pullDistance: 1.5,     // l'adversaire touché est ramené à 1,5 m devant Victor…
+        pullSpeed: 20,         // …à 20 m/s…
+        pullHop: 7,            // …avec un petit saut pour passer par-dessus les paillasses
+      },
+    },
+    gilles: {
+      tremor: {
+        duration: 5,           // les armes des adversaires tremblent 5 s…
+        spread: 5,             // …et leurs tirs partent jusqu'à 5 degrés de travers
+        cooldown: 20,
+      },
+      crack: {
+        duration: 5,           // écran cassé chez les adversaires pendant 5 s
         cooldown: 20,
       },
     },

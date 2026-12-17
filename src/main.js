@@ -88,10 +88,16 @@ const input = new Input(renderer.domElement);
 const player = new Player(camera, arena.colliders, CONFIG.arena.spawns.A[0]);
 
 // Commandes réduites par les capacités adverses :
-// - figé (Tiers temps de Mael) : on peut seulement tourner la tête ;
+// - figé (Tiers temps de Mael) ou tiré par l'écharpe de Victor : on peut seulement tourner la tête ;
 // - endormi (GHB de Gaspouille) : plus rien, les mouvements de souris sont perdus.
 const LOOK_ONLY = { isDown: () => false, consumeMouse: () => input.consumeMouse(), get invertY() { return input.invertY; } };
 const ASLEEP = { isDown: () => false, consumeMouse: () => { input.consumeMouse(); return { x: 0, y: 0 }; } };
+// - bourré (Jägerbomb de Julien) : la souris est inversée, de gauche à droite et de haut en bas.
+const drunken = (c) => ({
+  isDown: (key) => c.isDown(key),
+  consumeMouse: () => { const m = c.consumeMouse(); return { x: -m.x, y: -m.y }; },
+  get invertY() { return c.invertY; },
+});
 
 // Point d'apparition d'un joueur : selon son équipe (et, en 2c2, sa place dans l'équipe)
 function spawnFor(id) {
@@ -190,8 +196,10 @@ function sendState(dt) {
 let solo = false;
 let dummy = null;
 let dummyTime = 0;
+const dummyShift = new THREE.Vector3(); // écart avec son trajet (tiré par l'écharpe de Victor)
 function startSolo() {
   solo = true;
+  ui.setSolo(true); // bouton « Retour au menu » dans le menu pause
   net.myId = 'p0';
   match.setMode('1v1');
   teams.set('p1', 'B');
@@ -201,9 +209,16 @@ function startSolo() {
 }
 function updateDummy(dt) {
   // Le mannequin fait des allers-retours de l'autre côté de la salle
-  if (!dummy || !dummy.alive) return;
+  if (!dummy || !dummy.alive) { dummyShift.set(0, 0, 0); return; }
   if (!abilities.isStopped('p1')) dummyTime += dt; // figé (Tiers temps) ou endormi (GHB) : il s'arrête
-  dummy.pushState({ p: [Math.sin(dummyTime * 0.8) * 6, 0, -7], yaw: Math.PI, pitch: 0 });
+  const path = new THREE.Vector3(Math.sin(dummyTime * 0.8) * 6, 0, -7);
+  // Attrapé par l'écharpe de Victor : il file vers lui, puis revient tranquillement sur son trajet
+  const pull = abilities.victor.pullOf('p1');
+  const goal = pull ? pull.to.clone().sub(path).setY(0) : new THREE.Vector3();
+  const gap = goal.distanceTo(dummyShift);
+  const speed = pull ? CONFIG.characters.victor.scarf.pullSpeed : 2;
+  if (gap > 1e-3) dummyShift.lerp(goal, Math.min(1, (speed * dt) / gap));
+  dummy.pushState({ p: [path.x + dummyShift.x, pull?.height ?? 0, path.z + dummyShift.z], yaw: Math.PI, pitch: 0 });
 }
 
 // ---------- Menu ----------
@@ -221,6 +236,7 @@ const ui = new UI({
   onRematch: () => match.requestRematch(),
   onTeam: (team) => match.chooseTeam(team),
   onStart: () => match.startGame(),
+  onQuit: () => location.reload(), // entraînement : on recharge la page pour revenir au menu d'accueil
 });
 input.onLockChange = (locked) => {
   // Souris libérée pendant une manche = le joueur a appuyé sur Échap : menu pause
@@ -258,6 +274,8 @@ const abilities = new Abilities({
 match.abilities = abilities;
 combat.canShoot = () => abilities.canShoot();             // figé, endormi, pancarte levée, pipi…
 combat.isInvincible = (id) => abilities.isInvincible(id); // pancarte de Mael
+// Tremblement de Gilles Roux : les tirs partent de travers (écart maximal, en radians)
+combat.aimSpread = () => (abilities.shaking ? THREE.MathUtils.degToRad(CONFIG.characters.gilles.tremor.spread) : 0);
 
 // Vision floue (Tiers temps de Mael) : on floute l'image 3D, pas l'interface
 let blurPx = 0;
@@ -265,6 +283,14 @@ function setBlur(px) {
   if (px === blurPx) return;
   blurPx = px;
   renderer.domElement.style.filter = px ? `blur(${px}px)` : '';
+}
+
+// Vue aplatie (Question de merde de Victor) : l'image 3D est écrasée en une bande au milieu de l'écran
+let flat = false;
+function setFlat(on) {
+  if (on === flat) return;
+  flat = on;
+  renderer.domElement.style.transform = on ? `scaleY(${CONFIG.characters.victor.question.flatten})` : '';
 }
 
 // ---------- 2c2 : un joueur éliminé regarde son coéquipier (caméra derrière lui) ----------
@@ -298,7 +324,9 @@ function loop() {
   let controls = input.locked && !waiting ? input : NO_INPUT;
   if (controls === input && !abilities.canLook()) controls = ASLEEP;
   else if (controls === input && !abilities.canMove()) controls = LOOK_ONLY;
+  if ((controls === input || controls === LOOK_ONLY) && abilities.drunk) controls = drunken(controls);
   player.speedFactor = abilities.speedFactor(); // très lent avec la pancarte levée
+  abilities.applyPull(dt);                      // attrapé par l'écharpe de Victor : on file vers lui
   player.update(dt, controls);
   spectate();
   sendState(dt);
@@ -315,11 +343,17 @@ function loop() {
     charge: combat.charge,
     boomerangOut: !!combat.boomerangOut,
     visible: player.alive && match.phase !== 'pick' && !abilities.handsBusy(), // arme rangée : pancarte, pipi
+    shake: abilities.shaking, // Tremblement de Gilles Roux
   });
-  // Effets des capacités sur l'écran : flou, figé, endormi
+  // Effets des capacités sur l'écran : flou, vue aplatie, figé, endormi, bourré, écran cassé
   const blurLeft = abilities.blurUntil - performance.now() / 1000;
   setBlur(player.alive && blurLeft > 0 ? Math.ceil(7 * Math.min(1, blurLeft / 0.6)) : 0);
-  ui.setStatus({ frozen: player.alive && abilities.frozen, asleep: player.alive && abilities.asleep });
+  setFlat(player.alive && abilities.flattened);
+  const alive = player.alive;
+  ui.setStatus({
+    frozen: alive && abilities.frozen, sleep: alive && abilities.asleep,
+    drunk: alive && abilities.drunk, cracked: alive && abilities.cracked,
+  });
 
   renderer.render(scene, camera);
 
