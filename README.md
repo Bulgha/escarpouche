@@ -34,7 +34,7 @@ Les questions de Victor sont dans `src/questions.js` : deux réponses par questi
 | Lance-pierre | Maintenir le clic pour charger : 25 à 80 dégâts |
 | Sarbacane | 40 dégâts, un tir toutes les 0,8 s |
 | Boomerang | 20 dégâts, revient dans la main |
-| Condensateur explosif | Lancé en cloche, un toutes les 1,5 s. Il explose en redescendant à 1 m du sol, ou tout de suite s'il touche quelqu'un ; il rebondit sur les murs et le plafond (et explose s'il retombe sur le dessus d'un meuble). 50 dégâts au centre de l'explosion, de moins en moins jusqu'à 0 à 3 m. Jamais de dégâts pour le lanceur ni ses coéquipiers |
+| Condensateur explosif | Lancé en cloche, un toutes les 1,5 s. Il explose en redescendant à 1 m du sol, ou tout de suite s'il touche quelqu'un ; il rebondit sur les murs et le plafond (et explose s'il retombe sur le dessus d'un meuble). 35 dégâts au centre de l'explosion, de moins en moins jusqu'à 0 à 3 m. Jamais de dégâts pour le lanceur ni ses coéquipiers |
 | Câble coaxial | Coup de fouet : le bout du câble part jusqu'à 6 m puis revient dans la main. 35 dégâts à la première personne touchée, un coup toutes les 0,9 s |
 
 Le code des armes est dans `src/weapons.js` (projectiles), `src/combat.js` (tirs, dégâts, explosion du condensateur)

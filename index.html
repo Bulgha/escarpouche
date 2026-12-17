@@ -155,6 +155,16 @@
       <p class="small" id="victory-note"></p>
     </div>
 
+    <!-- Confirmation avant de retourner au menu d'accueil (entraînement, fin de partie) -->
+    <div id="confirm-quit" class="overlay hidden">
+      <h2>Êtes-vous sûr de vouloir retourner au menu ?</h2>
+      <p class="small">Tu quitteras la partie en cours.</p>
+      <div class="row">
+        <button id="btn-quit-no">Non, rester</button>
+        <button id="btn-quit-yes" class="danger">Oui, retourner au menu</button>
+      </div>
+    </div>
+
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>

@@ -73,6 +73,12 @@ button {
 }
 button:hover { filter: brightness(1.1); }
 button.secondary { background: #4a5568; }
+button.danger { background: #d64545; }
+
+/* Fenêtre « Êtes-vous sûr de vouloir retourner au menu ? », au-dessus du menu et des autres écrans */
+#confirm-quit { z-index: 20; }
+#confirm-quit h2 { margin: 0; font-size: 28px; text-align: center; }
+#confirm-quit .row { margin-top: 14px; gap: 12px; }
 
 input {
   flex: 1;

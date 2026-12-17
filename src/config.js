@@ -51,7 +51,7 @@ export const CONFIG = {
       maxFlightTime: 4,          // sécurité : revient dans la main au bout de 4 s quoi qu'il arrive
     },
     capacitor: {                 // Condensateur explosif
-      damage: 50,                // dégâts au centre de l'explosion…
+      damage: 35,                // dégâts au centre de l'explosion…
       blastRadius: 3,            // …de moins en moins en s'éloignant : 0 à 3 m du centre
       fireInterval: 1.5,         // un lancer toutes les 1,5 s
       speed: 15,

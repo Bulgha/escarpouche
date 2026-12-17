@@ -10,7 +10,7 @@ const WEAPON_DESC = {
   slingshot: 'Maintenir pour charger · 25 à 80',
   blowgun: '40 dégâts · 1 tir / 0,8 s',
   boomerang: '20 dégâts · revient dans la main',
-  capacitor: 'Lancé en cloche · explose : 50 au centre',
+  capacitor: 'Lancé en cloche · explose : 35 au centre',
   coax: '35 dégâts · coup de fouet à 6 m',
 };
 
@@ -36,9 +36,13 @@ export class UI {
     $('code-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btn-join').click(); });
     $('btn-solo').onclick = onSolo;
     $('btn-play').onclick = onPlay;
-    $('btn-quit').onclick = onQuit;
     $('btn-rematch').onclick = onRematch; // fin de partie : seul l'hôte a ce bouton
-    $('btn-leave').onclick = onQuit;      // fin de partie : retour au menu d'accueil
+    // « Retour au menu » (entraînement : menu pause ; fin de partie) : on demande d'abord confirmation
+    $('btn-quit').onclick = () => this.confirmQuit();
+    $('btn-leave').onclick = () => this.confirmQuit();
+    $('btn-quit-yes').onclick = onQuit;
+    $('btn-quit-no').onclick = () => this.closeConfirmQuit();
+    addEventListener('keydown', (e) => { if (e.key === 'Escape') this.closeConfirmQuit(); });
 
     // Cartes de l'écran de choix
     for (const [key, ch] of Object.entries(CHARACTERS)) {
@@ -86,6 +90,13 @@ export class UI {
   }
 
   setSolo(solo) { this.solo = solo; this.refresh(); }
+
+  // Fenêtre « Êtes-vous sûr de vouloir retourner au menu ? » (« Non, rester » est choisi par défaut)
+  confirmQuit() {
+    $('confirm-quit').classList.remove('hidden');
+    $('btn-quit-no').focus();
+  }
+  closeConfirmQuit() { $('confirm-quit').classList.add('hidden'); }
 
   // Salon : mode 1c1 (rien à choisir) ou 2c2 (deux équipes de deux, au choix)
   showTeams({ mode, teams, myId, isHost, canStart }) {

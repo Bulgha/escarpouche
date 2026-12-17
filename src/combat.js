@@ -17,7 +17,7 @@
 //   boom    { pid, p:[x,y,z] }                           hôte → tous : un condensateur explose ici
 //
 // Condensateur explosif : chacun le voit exploser chez soi (à 1 m du sol, contre le décor),
-// mais c'est l'explosion chez l'hôte qui compte : il blesse les adversaires autour (50 au centre,
+// mais c'est l'explosion chez l'hôte qui compte : il blesse les adversaires autour (le plus au centre,
 // de moins en moins jusqu'à 3 m) et envoie « boom » pour que tous la voient au même endroit
 // (utile quand il explose sur quelqu'un : seul l'hôte sait qui il a touché).
 
@@ -231,7 +231,7 @@ export class Combat {
       if (sameTeam(id, p.owner) || this.alive.get(id) === false) continue; // pas de tir allié, pas le lanceur
       const feet = this.positionOf(id);
       if (!feet) continue;
-      // 50 au centre, de moins en moins en s'éloignant, 0 à 3 m (distance jusqu'au corps)
+      // Tous les dégâts au centre, de moins en moins en s'éloignant, 0 à 3 m (distance jusqu'au corps)
       const d = distanceToBody(c, feet, hitRadius, hitHeight);
       const dmg = Math.round(W.damage * Math.max(0, 1 - d / W.blastRadius) * p.boost);
       if (dmg > 0) this.applyDamage(id, dmg, p.owner, p.pid);
