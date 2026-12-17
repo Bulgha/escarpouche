@@ -46,9 +46,17 @@ export class RemotePlayer {
   // Animation de tir quand ce joueur tire (le boomerang quitte la main jusqu'à son retour).
   // 'throw' : simple geste de lancer (écharpe de Victor, bouteille de Julien…)
   playShot(weapon) {
-    const thrown = weapon === 'boomerang' || weapon === 'throw';
+    const thrown = ['boomerang', 'capacitor', 'coax', 'throw'].includes(weapon);
     playShot(this.parts, thrown ? 'throw' : 'shoot');
     if (weapon === 'boomerang') setTimeout(() => setAvatarWeaponVisible(this.parts, false), 250);
+    if (weapon === 'capacitor') { // il lance son condensateur… et en reprend un autre
+      setTimeout(() => setAvatarWeaponVisible(this.parts, false), 250);
+      setTimeout(() => this.weaponBack(), 900);
+    }
+    if (weapon === 'coax') { // le bout du câble quitte la main pendant le coup de fouet (voir weapons.js)
+      const end = this.parts.weapon?.getObjectByName('cableEnd');
+      if (end) { end.visible = false; setTimeout(() => { end.visible = true; }, 450); }
+    }
   }
   weaponBack() { setAvatarWeaponVisible(this.parts, true); }
 

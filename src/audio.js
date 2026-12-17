@@ -116,6 +116,23 @@ class Sfx {
       case 'boomerang':
         this.noise(0.4, { ...o, filter: 'bandpass', freq: 300, to: 1400, q: 3, vol: 0.5, attack: 0.1 });
         break;
+      case 'capacitor': // le condensateur part en grésillant
+        this.noise(0.25, { ...o, filter: 'bandpass', freq: 500, to: 1600, q: 2, vol: 0.45, attack: 0.03 });
+        this.tone(120, 0.2, { ...o, type: 'square', to: 180, vol: 0.06 });
+        break;
+      case 'capBoom': // le condensateur explose : « pop » électrique puis détonation et grésillement
+        this.tone(1400, 0.05, { ...o, type: 'square', to: 300, vol: 0.25 });
+        this.noise(0.8, { ...o, freq: 1500, to: 90, vol: 1.3, delay: 0.02 });
+        this.tone(85, 0.5, { ...o, to: 32, vol: 0.8, delay: 0.02 });
+        this.noise(0.35, { ...o, filter: 'highpass', freq: 3000, to: 7000, vol: 0.35, delay: 0.05 });
+        break;
+      case 'coax': // le câble fouette l'air
+        this.noise(0.16, { ...o, filter: 'bandpass', freq: 400, to: 2800, q: 2.5, vol: 0.5, attack: 0.01 });
+        break;
+      case 'coaxCrack': // claquement du fouet (câble tendu, ou bout qui frappe)
+        this.noise(0.05, { ...o, filter: 'highpass', freq: 2500, vol: 0.9 });
+        this.tone(1900, 0.04, { ...o, type: 'triangle', to: 700, vol: 0.2 });
+        break;
       case 'impact':
         this.noise(0.07, { ...o, freq: 700, to: 200, vol: 0.35 });
         break;
@@ -150,8 +167,13 @@ class Sfx {
         this.noise(1.3, { ...o, freq: 900, to: 60, vol: 1.6 });
         this.tone(70, 0.9, { ...o, to: 28, vol: 1.0 });
         break;
-      case 'hair':
+      case 'hair': // perruque posée par terre : froissement de cheveux
         this.noise(0.6, { ...o, filter: 'bandpass', freq: 2500, to: 4000, q: 0.7, vol: 0.4, attack: 0.25 });
+        break;
+      case 'wigGrab': // la perruque saute sur la tête : « flop » rigolo
+        this.noise(0.25, { ...o, filter: 'bandpass', freq: 1800, to: 3500, q: 0.8, vol: 0.5, attack: 0.02 });
+        this.tone(300, 0.18, { ...o, type: 'triangle', to: 700, vol: 0.3 });
+        this.tone(700, 0.2, { ...o, type: 'triangle', to: 350, vol: 0.25, delay: 0.16 });
         break;
       case 'pop':
         this.tone(300, 0.09, { ...o, to: 900, vol: 0.3 });

@@ -195,6 +195,21 @@ input {
   75% { background: rgba(0, 0, 20, 0.35); }
 }
 
+/* Perruque d'Arthur (Cheveux roux) : mèches rousses en haut et sur les côtés de l'écran.
+   L'image des mèches est dessinée par ui.js ; elle tombe sur les yeux puis se balance doucement. */
+#fx-wig { position: absolute; inset: 0; display: none; }
+#fx-wig canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#fx-wig.show { display: block; animation: wig-in 0.3s ease-out, wig-sway 1.3s ease-in-out 0.3s infinite alternate; }
+#fx-wig small {
+  position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); white-space: nowrap;
+  font-size: 18px; font-weight: 700; color: #ffb27a; text-shadow: 0 2px 6px #000;
+}
+@keyframes wig-in { from { transform: translateY(-45%) scale(1.04); } to { transform: scale(1.04); } }
+@keyframes wig-sway {
+  from { transform: translateX(-9px) rotate(-0.6deg) scale(1.04); }
+  to { transform: translateX(9px) rotate(0.6deg) scale(1.04); }
+}
+
 /* Bave (Mael) */
 #fx-drool { position: absolute; inset: 0; display: none; overflow: hidden; }
 #fx-drool.show { display: block; }
@@ -240,8 +255,8 @@ input {
 #task {
   position: absolute; top: 62%; left: 50%; transform: translateX(-50%);
   display: none; padding: 8px 18px; border-radius: 10px; white-space: nowrap;
-  background: rgba(10, 15, 25, 0.88); border: 3px solid #ffd23f; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
-  color: #ffd23f; font-size: 20px; font-weight: 900; letter-spacing: 1px;
+  background: rgba(10, 15, 25, 0.88); border: 3px solid var(--task-color, #ffd23f); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  color: var(--task-color, #ffd23f); font-size: 20px; font-weight: 900; letter-spacing: 1px;
 }
 #task.show { display: block; }
 #task.urgent { border-color: #e5484d; animation: task-blink 0.5s steps(1) infinite; }
@@ -321,7 +336,18 @@ input {
 #victory h1 { font-size: 72px; margin: 0; letter-spacing: 8px; }
 #victory h1.win { color: #7fffb0; }
 #victory h1.lose { color: #ff7b7b; }
-#victory-score { font-size: 32px; font-weight: 800; margin-bottom: 16px; }
+#victory-score { font-size: 32px; font-weight: 800; margin-bottom: 8px; }
+/* Tableau de fin de partie : dégâts, éliminations et morts de chaque joueur */
+#victory-stats { border-collapse: separate; border-spacing: 0 4px; margin-bottom: 14px; min-width: 560px; }
+#victory-stats th {
+  padding: 4px 14px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; opacity: 0.7;
+}
+#victory-stats td { padding: 9px 14px; text-align: center; font-size: 18px; background: rgba(255, 255, 255, 0.07); }
+#victory-stats td:first-child {
+  text-align: left; font-weight: 700; border-left: 6px solid var(--team); border-radius: 6px 0 0 6px;
+}
+#victory-stats td:last-child { border-radius: 0 6px 6px 0; }
+#victory-stats tr.me td { background: rgba(255, 255, 255, 0.17); }
 
 #banner {
   position: absolute; top: 22%; width: 100%; text-align: center;

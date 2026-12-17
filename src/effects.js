@@ -1,16 +1,31 @@
 // Effets visuels : petites gerbes de particules low-poly (impacts, explosions, éliminations…).
 // Utilisation : particles.burst(position, { color, count, speed, size, life, gravity, up })
+//               particles.shockwave(position, rayon, couleur)   onde de choc d'une explosion
 
 import * as THREE from 'three';
 
 const MAX = 500; // nombre max de particules en même temps
+const WAVE_TIME = 0.3; // durée de l'onde de choc (s)
 
 class Particles {
   init(scene) {
     this.scene = scene;
     this.list = [];
+    this.waves = [];
     this.geo = new THREE.BoxGeometry(1, 1, 1);
+    this.sphere = new THREE.SphereGeometry(1, 18, 12);
     this.materials = new Map(); // une matière par couleur, partagée
+  }
+
+  // Onde de choc : une bulle transparente qui grossit jusqu'au rayon de l'explosion puis s'efface
+  shockwave(pos, radius, color = 0xffd27a) {
+    if (!this.scene || !pos) return;
+    const m = new THREE.Mesh(this.sphere, new THREE.MeshBasicMaterial({
+      color, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide }));
+    m.position.copy(pos);
+    m.scale.setScalar(0.2);
+    this.scene.add(m);
+    this.waves.push({ m, radius, age: 0 });
   }
 
   material(color) {
@@ -42,6 +57,16 @@ class Particles {
   }
 
   update(dt) {
+    this.waves = this.waves.filter((w) => {
+      w.age += dt;
+      const k = Math.min(1, w.age / WAVE_TIME);
+      w.m.scale.setScalar(0.2 + (w.radius - 0.2) * (1 - (1 - k) ** 3)); // grossit vite puis ralentit
+      w.m.material.opacity = 0.4 * (1 - k);
+      if (k < 1) return true;
+      this.scene.remove(w.m);
+      w.m.material.dispose();
+      return false;
+    });
     this.list = this.list.filter((p) => {
       p.age += dt;
       if (p.age >= p.life) { this.scene.remove(p.m); return false; }

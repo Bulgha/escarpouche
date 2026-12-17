@@ -10,6 +10,8 @@ const WEAPON_DESC = {
   slingshot: 'Maintenir pour charger · 25 à 80',
   blowgun: '40 dégâts · 1 tir / 0,8 s',
   boomerang: '20 dégâts · revient dans la main',
+  capacitor: 'Lancé en cloche · explose : 50 au centre',
+  coax: '35 dégâts · coup de fouet à 6 m',
 };
 
 export class UI {
@@ -35,10 +37,8 @@ export class UI {
     $('btn-solo').onclick = onSolo;
     $('btn-play').onclick = onPlay;
     $('btn-quit').onclick = onQuit;
-    $('btn-rematch').onclick = () => {
-      onRematch();
-      $('victory-note').textContent = 'Demande envoyée…';
-    };
+    $('btn-rematch').onclick = onRematch; // fin de partie : seul l'hôte a ce bouton
+    $('btn-leave').onclick = onQuit;      // fin de partie : retour au menu d'accueil
 
     // Cartes de l'écran de choix
     for (const [key, ch] of Object.entries(CHARACTERS)) {
@@ -134,16 +134,36 @@ export class UI {
     }
   }
 
-  // ---------- Victoire ----------
-  showVictory(won, me, them) {
+  // ---------- Fin de partie ----------
+  // me / them : manches gagnées par mon équipe / l'équipe adverse
+  // rows : [{ team, me, name, character, damage, kills, deaths }] une ligne par joueur
+  // canReplay : bouton « Rejouer » (l'hôte seulement ; les autres attendent son choix)
+  showVictory({ won, me, them, rows, canReplay }) {
     const t = $('victory-title');
     t.textContent = won ? 'VICTOIRE' : 'DÉFAITE';
     t.className = won ? 'win' : 'lose';
     $('victory-score').textContent = `${me} — ${them}`;
-    $('victory-note').textContent = '';
+    const table = $('victory-stats');
+    table.innerHTML = '<thead><tr><th>Joueur</th><th>Personnage</th><th>Dégâts</th><th>Éliminations</th><th>Morts</th></tr></thead>';
+    const body = document.createElement('tbody');
+    for (const r of rows) {
+      const tr = document.createElement('tr');
+      tr.classList.toggle('me', r.me);
+      tr.style.setProperty('--team', TEAM_INFO[r.team]?.css ?? '#888');
+      for (const value of [r.name, r.character, r.damage, r.kills, r.deaths]) {
+        const td = document.createElement('td');
+        td.textContent = value;
+        tr.append(td);
+      }
+      body.append(tr);
+    }
+    table.append(body);
+    $('btn-rematch').classList.toggle('hidden', !canReplay);
+    $('victory-note').textContent = canReplay ? '' : 'L\'hôte choisit s\'il relance une partie…';
     $('victory').classList.remove('hidden');
   }
   hideVictory() { $('victory').classList.add('hidden'); }
+  setVictoryNote(text) { $('victory-note').textContent = text; }
 
   banner(text, ms) {
     $('banner').textContent = text;
@@ -181,22 +201,27 @@ export class UI {
   flashDamage() { flash($('damage-flash'), 100); }
 
   // Effets des capacités adverses sur l'écran (élément #fx-<nom>) :
-  // frozen = figé (Tiers temps), sleep = endormi (GHB), drunk = bourré (Jägerbomb)
+  // frozen = figé (Tiers temps), sleep = endormi (GHB), drunk = bourré (Jägerbomb),
+  // wig = perruque d'Arthur sur la tête (Cheveux roux)
   setStatus(states) {
     for (const [name, on] of Object.entries(states)) {
       if (this.fx[name] === on) continue;
       this.fx[name] = on;
+      // Les mèches de la perruque sont dessinées la première fois qu'on en a besoin
+      if (name === 'wig' && on && !$('fx-wig').querySelector('canvas')) $('fx-wig').prepend(drawWigStrands());
       $(`fx-${name}`).classList.toggle('show', on);
     }
   }
 
   // Fin de séance (Hugues) : consigne sous le viseur (null = cachée), qui clignote si urgent
-  setTask(text, urgent = false) {
-    if (text === this._task && urgent === this._taskUrgent) return;
-    this._task = text;
-    this._taskUrgent = urgent;
+  // color : couleur du cadre et du texte (ex. couleur de l'équipe), jaune si absente
+  setTask(text, urgent = false, color = null) {
+    const key = `${text}|${urgent}|${color}`;
+    if (key === this._task) return;
+    this._task = key;
     const el = $('task');
     el.textContent = text ?? '';
+    el.style.setProperty('--task-color', color ?? '#ffd23f');
     el.classList.toggle('show', !!text);
     el.classList.toggle('urgent', !!text && urgent);
   }
@@ -289,6 +314,58 @@ function cardArt(ch) {
   const color = `#${ch.color.toString(16).padStart(6, '0')}`;
   const img = ch.illustration ? `<img src="${ch.illustration}" alt="" onerror="this.remove()">` : '';
   return `<div class="art" style="--c: ${color}"><div class="tag"><small>Bonjour, je suis</small>${ch.name}</div>${img}</div>`;
+}
+
+// Mèches de la perruque d'Arthur, vues par celui qui la porte : une frange en haut de l'écran
+// et deux rideaux de cheveux sur les côtés. Le milieu de l'écran reste visible.
+function drawWigStrands() {
+  const W = 1280, H = 720;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const colors = ['#f08a3c', '#c4521d', '#e2743a', '#a8441a', '#d9541e', '#b8481b'];
+  const rand = (a, b) => a + Math.random() * (b - a);
+  g.lineCap = 'round';
+  // Une mèche : une courbe épaisse d'un point à un autre
+  const strand = (x0, y0, x1, y1, bend, width, color) => {
+    g.strokeStyle = color;
+    g.lineWidth = width;
+    g.beginPath();
+    g.moveTo(x0, y0);
+    g.quadraticCurveTo((x0 + x1) / 2 + bend, (y0 + y1) / 2, x1, y1);
+    g.stroke();
+  };
+  // Fond plein sous les mèches, pour qu'on ne voie pas au travers
+  g.fillStyle = '#a8441a';
+  g.fillRect(0, 0, W, H * 0.13);
+  g.fillRect(0, 0, W * 0.11, H);
+  g.fillRect(W * 0.89, 0, W * 0.11, H);
+  // Rideaux sur les côtés : des mèches qui tombent du haut jusqu'en bas de l'écran
+  for (let i = 0; i < 520; i++) {
+    const left = i % 2 === 0;
+    const d = W * 0.22 * Math.pow(Math.random(), 1.5); // distance au bord de l'écran
+    const x0 = left ? d - 20 : W - d + 20;
+    const x1 = left ? d * rand(0.75, 1.1) - 30 : W - d * rand(0.75, 1.1) + 30;
+    strand(x0, rand(-30, H * 0.25), x1, H + 30, rand(-40, 40), rand(4, 11), colors[i % colors.length]);
+  }
+  // Frange en haut : des mèches plus ou moins longues, en vagues
+  for (let i = 0; i < 700; i++) {
+    const x = rand(-30, W + 30);
+    const wave = Math.sin(x * 0.012) * 0.04 + Math.sin(x * 0.031 + 2) * 0.025;
+    strand(x, -20, x + rand(-35, 35), H * (0.15 + wave + Math.random() * 0.09), rand(-25, 25), rand(4, 10), colors[i % colors.length]);
+  }
+  // Quelques reflets clairs
+  g.globalAlpha = 0.55;
+  for (let i = 0; i < 160; i++) {
+    if (i % 2 === 0) {
+      const x = rand(0, W);
+      strand(x, -10, x + rand(-20, 20), H * rand(0.05, 0.16), rand(-15, 15), rand(1.5, 3), '#ffb070');
+    } else {
+      const d = W * 0.16 * Math.random(), x = i % 4 === 1 ? d : W - d;
+      strand(x, rand(0, H * 0.2), x + rand(-20, 20), H * rand(0.5, 1), rand(-30, 30), rand(1.5, 3), '#ffb070');
+    }
+  }
+  return c;
 }
 
 function makeCard(html) {

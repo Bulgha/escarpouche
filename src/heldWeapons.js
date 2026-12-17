@@ -2,6 +2,7 @@
 // Chaque arme est construite avec la poignée en (0, 0, 0) et l'avant vers -z.
 
 import * as THREE from 'three';
+import { makeCapacitor, makeCableCoil, makeCableEnd } from './weaponModels.js';
 
 const mat = (color) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.7 });
 
@@ -35,6 +36,19 @@ export function makeHeldWeapon(type) {
       arm.rotation.y = s * 0.5;
       g.add(arm);
     }
+  } else if (type === 'capacitor') {
+    const c = makeCapacitor();
+    c.scale.setScalar(0.75);
+    c.position.y = 0.06; // tenu par le bas, pattes dans la paume
+    g.add(c);
+  } else if (type === 'coax') {
+    const coil = makeCableCoil();
+    coil.scale.setScalar(1.3);
+    const end = makeCableEnd(0.16);
+    end.name = 'cableEnd'; // caché pendant le coup de fouet (remotePlayer.js)
+    end.position.set(0, -0.06, -0.03);
+    end.rotation.x = -0.6; // le bout du câble pend devant la main
+    g.add(coil, end);
   }
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
   const wrapper = new THREE.Group();

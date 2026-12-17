@@ -1,6 +1,6 @@
 // Capacités de Julien.
 //
-// A - Pipi chaud : pendant 5 s, un gros jet part devant lui et suit sa visée (portée d'environ 5 m).
+// A - Pipi chaud : pendant 5 s, un gros jet part devant lui et suit sa visée (portée d'environ 10 m, jusqu'à 15 m en visant un peu vers le haut).
 //     Chaque adversaire touché perd 8 PV toutes les 0,25 s. Julien ne peut pas tirer pendant ce temps.
 // E - Jägerbomb : il lance une bouteille de Jäger qui éclate en touchant le sol (ou un meuble).
 //     Les adversaires à moins de 4 m sont bourrés pendant 3 s :
@@ -57,7 +57,8 @@ export class JulienAbilities {
       pitch = r.pitch ?? 0;
     }
     // Le jet suit la visée en formant un arc (un peu vers le haut), jamais à la verticale
-    const a = THREE.MathUtils.clamp(pitch, -0.7, 0.6) + 0.25;
+    // (pas trop vers le haut : un jet aussi puissant irait sinon jusqu'au plafond)
+    const a = THREE.MathUtils.clamp(pitch, -0.7, 0.35) + 0.25;
     const f = forward(yaw);
     const vel = new THREE.Vector3(f.x * Math.cos(a), Math.sin(a), f.z * Math.cos(a)).multiplyScalar(J.pee.speed);
     const origin = pos.clone().addScaledVector(f, 0.22);
@@ -304,7 +305,7 @@ class JagerBottle {
 
 // ---------------- Le jet ----------------
 // Des gouttes jaunes lancées en arc, qui retombent avec la gravité et font des flaques.
-const MAX_DROPS = 320;
+const MAX_DROPS = 420;
 const DROP_GEO = new THREE.IcosahedronGeometry(0.035, 0);
 const PUDDLE_GEO = new THREE.CircleGeometry(0.28, 12).rotateX(-Math.PI / 2);
 
@@ -347,7 +348,8 @@ class PeeStream {
       d.v.y -= GRAVITY * dt;
       d.p.addScaledVector(d.v, dt);
       if (d.p.y <= 0.01) { this.splash(d.p); return false; }
-      return d.life < 1.6 && !colliders.some((c) => c.containsPoint(d.p));
+      if (d.p.y >= CONFIG.arena.wallHeight) return false; // le jet s'arrête au plafond
+      return d.life < 2 && !colliders.some((c) => c.containsPoint(d.p));
     });
     this.drops.forEach((d, i) => {
       this.matrix.makeTranslation(d.p.x, d.p.y, d.p.z);
@@ -412,10 +414,10 @@ function trajectory({ origin, vel }, colliders) {
   const pts = [];
   const p = origin.clone();
   const v = vel.clone();
-  for (let t = 0; t < 1.6; t += 0.03) {
+  for (let t = 0; t < 2; t += 0.03) {
     v.y -= GRAVITY * 0.03;
     p.addScaledVector(v, 0.03);
-    if (p.y < 0 || colliders.some((c) => c.containsPoint(p))) break;
+    if (p.y < 0 || p.y >= CONFIG.arena.wallHeight || colliders.some((c) => c.containsPoint(p))) break;
     pts.push(p.clone());
   }
   return pts;

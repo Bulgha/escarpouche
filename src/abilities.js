@@ -3,16 +3,16 @@
 // Chaque personnage a 2 capacités, décrites dans ABILITIES ci-dessous.
 // - Le joueur qui utilise une capacité la crée chez lui et prévient les autres ("ability").
 // - Les dégâts des capacités sont décidés par l'hôte, comme pour les armes.
-// - Tout ce qui est posé (générateur…) disparaît entre deux manches (reset).
-// - Arthur et le Générateur de Hugues sont dans ce fichier ; Fin de séance (Hugues), Gaspouille,
-//   Julien, Mael, Victor et Gilles Roux ont chacun leur fichier dans le dossier abilities/.
+// - Tout ce qui est posé (générateur, perruque…) disparaît entre deux manches (reset).
+// - Le Générateur de Hugues est dans ce fichier ; Fin de séance (Hugues), Arthur, Gaspouille,
+//   Julien, Mael, Victor et Gilles ont chacun leur fichier dans le dossier abilities/.
 //
 // Message : ability { a, o:[x,y,z], yaw }   a = nom de la capacité
 //
 // Ce fichier tient aussi l'état du joueur local imposé par les capacités :
 // figé (Tiers temps), endormi (GHB), bourré (Jägerbomb), arme qui tremble (Tremblement),
 // ligoté à une chaise (Fin de séance), vision floue ou aplatie, tiré par une écharpe,
-// pancarte levée, pipi en cours…
+// pancarte levée, pipi en cours… (la perruque d'Arthur, elle, est suivie dans abilities/arthur.js)
 
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
@@ -21,6 +21,7 @@ import { sfx } from './audio.js';
 import { particles } from './effects.js';
 import { sameTeam } from './teams.js';
 import { HuguesAbilities } from './abilities/hugues.js';
+import { ArthurAbilities } from './abilities/arthur.js';
 import { GaspouilleAbilities } from './abilities/gaspouille.js';
 import { JulienAbilities } from './abilities/julien.js';
 import { MaelAbilities } from './abilities/mael.js';
@@ -71,12 +72,12 @@ export const ABILITIES = {
     {
       id: 'airstrike', name: 'Frappe aérienne',
       cooldown: A.airstrike.cooldown,
-      use: (ctx) => ctx.placeAirstrike(),
+      use: (ctx) => ctx.arthur.placeAirstrike(),
     },
     {
-      id: 'hairWall', name: 'Mur de cheveux',
-      cooldown: A.hairWall.cooldown,
-      use: (ctx) => ctx.placeHairWall(),
+      id: 'redHair', name: 'Cheveux roux',
+      cooldown: A.redHair.cooldown,
+      use: (ctx) => ctx.arthur.placeWig(),
     },
   ],
   gaspouille: [
@@ -147,7 +148,6 @@ export const ABILITIES = {
 export class Abilities {
   constructor({ scene, colliders, net, player, camera, remotes, combat, ui, isAuthority, canAct }) {
     Object.assign(this, { scene, colliders, net, player, camera, remotes, combat, ui, isAuthority, canAct });
-    this.effects = [];          // effets temporaires : frappes aériennes, murs de cheveux…
     this.character = 'hugues';
     this.cooldowns = [0, 0];
     this.wasDown = [false, false];
@@ -161,12 +161,13 @@ export class Abilities {
     this.icons = new Map(); // « ⏳ », « Zzz », « ❓ »… au-dessus des autres joueurs : clé → { id, kind, sprite, until }
     // Capacités qui ont leur propre fichier
     this.hugues = new HuguesAbilities(this);
+    this.arthur = new ArthurAbilities(this);
     this.gaspouille = new GaspouilleAbilities(this);
     this.julien = new JulienAbilities(this);
     this.mael = new MaelAbilities(this);
     this.victor = new VictorAbilities(this);
     this.gilles = new GillesAbilities(this);
-    this.modules = [this.hugues, this.gaspouille, this.julien, this.mael, this.victor, this.gilles];
+    this.modules = [this.hugues, this.arthur, this.gaspouille, this.julien, this.mael, this.victor, this.gilles];
   }
 
   get myId() { return this.net.myId; }
@@ -189,12 +190,6 @@ export class Abilities {
       g.update(dt);
       if (this.isAuthority()) g.damageTick(dt, this.combat, this);
     }
-    // Effets temporaires : ils disparaissent d'eux-mêmes quand update renvoie false
-    this.effects = this.effects.filter((e) => {
-      const alive = e.update(dt, this.isAuthority() ? this.combat : null, this);
-      if (!alive) e.dispose();
-      return alive;
-    });
     for (const m of this.modules) m.update(dt, input);
     this.updateIcons();
     this.updateHud();
@@ -334,55 +329,17 @@ export class Abilities {
     }
   }
 
-  // ---------- Arthur : Frappe aérienne ----------
-  // Le repère se pose là où on vise au sol, même derrière un mur.
-  placeAirstrike() {
-    this.camera.updateMatrixWorld();
-    const origin = this.camera.position.clone();
-    const dir = new THREE.Vector3();
-    this.camera.getWorldDirection(dir);
-    let target = null;
-    if (dir.y < -0.01) {
-      // Intersection de la visée avec le sol (y = 0), sans tenir compte des murs
-      target = origin.clone().addScaledVector(dir, -origin.y / dir.y);
-    }
-    if (!target || target.distanceTo(origin) > A.airstrike.maxRange) {
-      const flat = new THREE.Vector3(dir.x, 0, dir.z).normalize();
-      target = origin.clone().addScaledVector(flat, A.airstrike.maxRange);
-    }
-    // On garde le repère dans la salle
-    const { width: W, length: L } = CONFIG.arena;
-    target.x = THREE.MathUtils.clamp(target.x, -W / 2 + 0.5, W / 2 - 0.5);
-    target.z = THREE.MathUtils.clamp(target.z, -L / 2 + 0.5, L / 2 - 0.5);
-    target.y = 0;
-    return this.announce('airstrike', target);
-  }
-
-  // ---------- Arthur : Mur de cheveux ----------
-  placeHairWall() {
-    const fwd = new THREE.Vector3(-Math.sin(this.player.yaw), 0, -Math.cos(this.player.yaw));
-    const pos = this.player.position.clone().addScaledVector(fwd, A.hairWall.distance);
-    pos.y = 0;
-    return this.announce('hairWall', pos);
-  }
-
   handleMessage(msg) {
     if (msg.t !== 'ability') return;
     const at = msg.o ? new THREE.Vector3(...msg.o) : null;
-    // Sons et petits effets d'apparition
-    switch (msg.a) {
-      case 'generator': sfx.play('place', at); particles.burst(at, { color: 0x999999, count: 16, speed: 3, life: 0.5 }); break;
-      case 'airstrike': sfx.play('marker', at); sfx.play('plane', at); break;
-      case 'hairWall': sfx.play('hair', at); particles.burst(at, { color: 0xd9662b, count: 20, speed: 3, up: 2 }); break;
-    }
     if (msg.a === 'generator') {
+      sfx.play('place', at);
+      particles.burst(at, { color: 0x999999, count: 16, speed: 3, life: 0.5 });
       this.generators.get(msg.id)?.dispose(); // un seul à la fois par joueur
       this.generators.set(msg.id, new Generator(this.scene, this.colliders, msg.id,
         new THREE.Vector3(...msg.o), msg.yaw));
     }
-    if (msg.a === 'airstrike') this.effects.push(new Airstrike(this.scene, msg.id, new THREE.Vector3(...msg.o)));
-    if (msg.a === 'hairWall') this.effects.push(new HairWall(this.scene, new THREE.Vector3(...msg.o), msg.yaw));
-    // Fin de séance, Gaspouille, Julien, Mael, Victor, Gilles : chacun regarde si le message le concerne
+    // Fin de séance, Arthur, Gaspouille, Julien, Mael, Victor, Gilles : chacun regarde si le message le concerne
     for (const m of this.modules) m.handleMessage(msg, at);
   }
 
@@ -391,8 +348,6 @@ export class Abilities {
   reset() {
     for (const g of this.generators.values()) g.dispose();
     this.generators.clear();
-    for (const e of this.effects) e.dispose();
-    this.effects = [];
     for (const m of this.modules) m.reset();
     for (const key of [...this.icons.keys()]) this.removeIcon(key);
     this.frozenUntil = this.asleepUntil = this.blurUntil = 0;
@@ -566,188 +521,4 @@ class Generator {
     const i = this.colliders.indexOf(this.collider);
     if (i >= 0) this.colliders.splice(i, 1);
   }
-}
-
-// ---------------- Arthur : Frappe aérienne ----------------
-// Un repère rouge apparaît au sol (visible par tous, même à travers les murs).
-// Un avion traverse la salle et largue un obus qui tombe pile sur le repère
-// au bout de `delay` secondes. L'hôte applique les dégâts au moment de l'impact.
-class Airstrike {
-  constructor(scene, owner, pos) {
-    const S = A.airstrike;
-    this.scene = scene;
-    this.owner = owner;
-    this.pos = pos;
-    this.time = 0;
-    this.exploded = false;
-    this.group = new THREE.Group();
-    scene.add(this.group);
-
-    // Repère : disque + anneau + colonne, dessinés par-dessus le décor
-    const red = (opacity) => new THREE.MeshBasicMaterial({
-      color: 0xff3030, transparent: true, opacity, depthTest: false, depthWrite: false, side: THREE.DoubleSide,
-    });
-    this.marker = new THREE.Group();
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(S.radius, 32).rotateX(-Math.PI / 2), red(0.15));
-    const ring = new THREE.Mesh(new THREE.RingGeometry(S.radius - 0.15, S.radius, 32).rotateX(-Math.PI / 2), red(0.8));
-    const column = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, CONFIG.arena.wallHeight, 6), red(0.35));
-    column.position.y = CONFIG.arena.wallHeight / 2;
-    this.marker.add(disc, ring, column);
-    this.marker.position.set(pos.x, 0.02, pos.z);
-    this.marker.traverse((m) => { m.renderOrder = 10; });
-    this.group.add(this.marker);
-
-    // Avion low-poly
-    this.plane = new THREE.Group();
-    const body = new THREE.MeshStandardMaterial({ color: 0x5b6b3a, flatShading: true });
-    const fus = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.12, 1.6, 6).rotateZ(Math.PI / 2), body);
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 2.0), body);
-    const tail = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.4, 0.05), body);
-    tail.position.set(-0.7, 0.2, 0);
-    const prop = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.6, 0.08), new THREE.MeshStandardMaterial({ color: 0x222222 }));
-    prop.position.x = 0.82;
-    this.prop = prop;
-    this.plane.add(fus, wing, tail, prop);
-    this.plane.visible = false;
-    this.group.add(this.plane);
-
-    // Obus
-    this.shell = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.3, 2, 6),
-      new THREE.MeshStandardMaterial({ color: 0x333333, flatShading: true }));
-    this.shell.visible = false;
-    this.group.add(this.shell);
-
-    // Explosion
-    this.blast = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1),
-      new THREE.MeshBasicMaterial({ color: 0xff9a2e, transparent: true, opacity: 0.8, depthWrite: false }));
-    this.blast.visible = false;
-    this.blast.position.copy(pos);
-    this.group.add(this.blast);
-  }
-
-  // combat est fourni uniquement chez l'hôte (pour appliquer les dégâts)
-  update(dt, combat, abilities) {
-    const S = A.airstrike;
-    this.time += dt;
-    const t = this.time;
-    const dropTime = S.delay - S.fallTime;
-
-    // L'avion passe au-dessus du repère pile au moment du largage
-    this.plane.visible = t < S.delay + 1.5;
-    this.plane.position.set(this.pos.x + S.planeSpeed * (t - dropTime), S.planeHeight, this.pos.z);
-    this.prop.rotation.x += dt * 40;
-
-    // L'obus tombe entre dropTime et delay
-    if (t >= dropTime && t < S.delay) {
-      const k = (t - dropTime) / S.fallTime;
-      this.shell.visible = true;
-      this.shell.position.set(this.pos.x, S.planeHeight * (1 - k * k), this.pos.z);
-    }
-
-    // Impact
-    if (!this.exploded && t >= S.delay) {
-      this.exploded = true;
-      this.shell.visible = false;
-      this.marker.visible = false;
-      this.blast.visible = true;
-      if (combat) this.applyDamage(combat, abilities);
-      particles.explosion(this.pos.clone().setY(0.3), S.radius);
-      sfx.play('explosion', this.pos);
-    }
-    if (this.exploded) {
-      const k = (t - S.delay) / 0.6;
-      this.blast.scale.setScalar(S.radius * Math.min(1, k * 2));
-      this.blast.material.opacity = 0.8 * (1 - k);
-    }
-    return t < S.delay + 1.5;
-  }
-
-  applyDamage(combat, abilities) {
-    const S = A.airstrike;
-    const inBlast = (p, r) => Math.hypot(p.x - this.pos.x, p.z - this.pos.z) <= S.radius + r && p.y < 3;
-    for (const id of combat.allPlayerIds()) {
-      if (sameTeam(id, this.owner)) continue; // pas de dégâts sur soi ni sur ses coéquipiers
-      const p = combat.positionOf(id);
-      if (p && inBlast(p, CONFIG.combat.hitRadius)) combat.applyDamage(id, S.damage, this.owner);
-    }
-    abilities?.gaspouille.hitKids(this.owner, (p) => inBlast(p, KID.radius));
-  }
-
-  dispose() { this.scene.remove(this.group); }
-}
-
-// ---------------- Arthur : Mur de cheveux ----------------
-// Un mur de cheveux roux sort du sol. Il ne bloque NI les joueurs NI les projectiles
-// (aucune collision), mais il est opaque : on ne voit pas à travers.
-let hairTexture = null;
-function getHairTexture() {
-  if (hairTexture) return hairTexture;
-  const c = document.createElement('canvas');
-  c.width = 256; c.height = 256;
-  const g = c.getContext('2d');
-  // Fond cuivré plein (opaque) sous la frange du haut
-  const grad = g.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, '#d9662b'); grad.addColorStop(1, '#8a3412');
-  g.fillStyle = grad;
-  g.fillRect(0, 30, 256, 226);
-  // Mèches ondulées
-  const colors = ['#f08a3c', '#c4521d', '#e2743a', '#a8441a', '#ffad66'];
-  for (let i = 0; i < 500; i++) {
-    const x = Math.random() * 256;
-    const top = Math.random() * 40;            // frange irrégulière en haut
-    g.strokeStyle = colors[i % colors.length];
-    g.lineWidth = 1 + Math.random() * 2;
-    g.beginPath();
-    g.moveTo(x, top);
-    for (let y = top; y <= 256; y += 16) g.lineTo(x + Math.sin(y * 0.05 + i) * 4, y);
-    g.stroke();
-  }
-  hairTexture = new THREE.CanvasTexture(c);
-  hairTexture.colorSpace = THREE.SRGBColorSpace;
-  hairTexture.wrapS = THREE.RepeatWrapping;
-  return hairTexture;
-}
-
-class HairWall {
-  constructor(scene, pos, yaw) {
-    const S = A.hairWall;
-    this.scene = scene;
-    this.time = 0;
-    this.group = new THREE.Group();
-    this.group.position.copy(pos);
-    this.group.rotation.y = yaw; // face à Arthur (perpendiculaire à sa visée)
-
-    const tex = getHairTexture().clone();
-    tex.needsUpdate = true;
-    tex.repeat.set(S.width / 2, 1);
-    const mat = new THREE.MeshStandardMaterial({
-      map: tex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.9,
-    });
-    // Deux épaisseurs légèrement décalées pour un effet "touffu"
-    this.layers = [];
-    for (const off of [-0.08, 0.08]) {
-      const geo = new THREE.PlaneGeometry(S.width, S.height, 8, 1);
-      geo.translate(0, S.height / 2, 0);
-      const m = new THREE.Mesh(geo, mat);
-      m.position.z = off;
-      this.layers.push(m);
-      this.group.add(m);
-    }
-    this.group.scale.y = 0.01;
-    scene.add(this.group);
-  }
-
-  update(dt) {
-    const S = A.hairWall;
-    this.time += dt;
-    const t = this.time;
-    // Sort du sol, ondule, puis rentre dans le sol à la fin
-    const rise = Math.min(1, t / S.riseTime);
-    const sink = Math.min(1, Math.max(0, (S.duration - t) / 0.3));
-    this.group.scale.y = Math.max(0.01, Math.min(rise, sink));
-    this.layers.forEach((m, i) => { m.rotation.x = Math.sin(t * 2 + i) * 0.03; });
-    return t < S.duration;
-  }
-
-  dispose() { this.scene.remove(this.group); }
 }

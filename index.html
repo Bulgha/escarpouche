@@ -56,6 +56,8 @@
       </div>
       <div id="fx-frozen">TIERS TEMPS<small>Tu es figé : tu peux seulement tourner la tête</small></div>
       <div id="fx-drunk">JÄGERBOMB !<small>Tu es bourré : ta souris est inversée</small></div>
+      <!-- Perruque d'Arthur (Cheveux roux) : ses mèches cachent le haut et les côtés de l'écran -->
+      <div id="fx-wig"><small>La perruque d'Arthur te tombe sur les yeux !</small></div>
       <div id="question" class="hidden">
         <div id="q-head">QUESTION DE MERDE <span id="q-timer"></span></div>
         <div id="q-text"></div>
@@ -141,11 +143,15 @@
       <p class="small">Ton choix est validé à la fin du compte à rebours. Sans choix, tu gardes ton personnage et ton arme précédents.</p>
     </div>
 
-    <!-- Fin de partie -->
+    <!-- Fin de partie : manches gagnées, tableau des joueurs, choix de l'hôte -->
     <div id="victory" class="overlay hidden">
       <h1 id="victory-title">VICTOIRE</h1>
       <div id="victory-score"></div>
-      <button id="btn-rematch">Rejouer</button>
+      <table id="victory-stats"></table>
+      <div class="row">
+        <button id="btn-rematch">Rejouer</button>
+        <button id="btn-leave" class="secondary">Retour au menu</button>
+      </div>
       <p class="small" id="victory-note"></p>
     </div>
 

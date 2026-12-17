@@ -111,10 +111,10 @@ export class GaspouilleAbilities {
           sfx.play('pop', k.pos.clone());
         }
         this.removeKid(msg.kid);
-        // Le tir s'arrête sur l'enfant (le boomerang, lui, repart vers son lanceur)
+        // Le tir s'arrête sur l'enfant (le boomerang repart vers son lanceur, le câble revient
+        // dans la main, le condensateur explose)
         const p = msg.pid ? ctx.combat.projectiles.get(msg.pid) : null;
-        if (p?.weapon === 'boomerang') p.returning = true;
-        else if (p) ctx.combat.removeProjectile(msg.pid);
+        if (p) ctx.combat.stopProjectile(p);
         break;
       }
       case 'kidEnd': {
@@ -147,7 +147,7 @@ export class GaspouilleAbilities {
         if (k.age > G.kid.lifetime) { ctx.broadcast({ t: 'ability', a: 'kidEnd', kid: id }); continue; }
         k.think(dt, ctx);
         for (const p of ctx.combat.projectiles.values()) {
-          if (p.dead || sameTeam(p.owner, k.owner) || !k.hitBy(p)) continue;
+          if (p.dead || p.harmless || sameTeam(p.owner, k.owner) || !k.hitBy(p)) continue;
           ctx.broadcast({ t: 'ability', a: 'kidHit', kid: id, pid: p.pid });
           break;
         }

@@ -1,22 +1,25 @@
 // Déroulement d'une partie : salon → choix → manche → fin de manche → choix → … → victoire.
 //
 // C'est l'HÔTE qui fait avancer les phases et les annonce à tous :
-//   phase { phase, dur, round, scores, picks, teams, mode, winner }
+//   phase { phase, dur, round, wins, picks, teams, mode, winner, stats }
 //     phase  : 'waiting' (salon) | 'pick' (choix 5 s) | 'play' | 'roundEnd' | 'victory'
 //     dur    : durée de la phase en secondes (chacun lance son propre compte à rebours)
+//     wins   : { A: n, B: n } manches gagnées par chaque équipe (le score en haut de l'écran)
 //     picks  : { id: { character, weapon } } choix de chaque joueur (appliqués au début de 'play')
 //     winner : équipe gagnante de la manche / de la partie ('A' ou 'B')
+//     stats  : fin de partie seulement : { id: { damage, kills, deaths } } pour le tableau
 //   lobby { mode, teams }            composition des équipes dans le salon
 // Les invités envoient :
 //   pick    { character, weapon }    leur choix
 //   team    { team }                 l'équipe qu'ils veulent rejoindre (2c2)
-//   rematch {}                       "Rejouer" après une victoire
 //
 // Règles : en 1c1 la manche s'arrête à la première élimination ; en 2c2 quand toute une
-// équipe est éliminée. La première équipe à 10 éliminations gagne (pas de tir allié).
+// équipe est éliminée (pas de tir allié). Chaque manche gagnée rapporte 1 point à l'équipe ;
+// la première à 10 manches gagnées remporte la partie. Le jeu ne relance pas tout seul :
+// le tableau de fin de partie reste affiché jusqu'à ce que l'hôte clique sur « Rejouer ».
 
 import { CONFIG } from './config.js';
-import { DEFAULT_CHARACTER } from './characters.js';
+import { CHARACTERS, DEFAULT_CHARACTER } from './characters.js';
 import { sfx } from './audio.js';
 import { teams, teamOf, sameTeam, membersOf, setTeams, TEAM_INFO } from './teams.js';
 
@@ -32,6 +35,8 @@ export class Match {
     this.picks = new Map();   // id → { character, weapon } (tenu par l'hôte, puis diffusé)
     this.myPick = { ...DEFAULT_PICK };
     this.winner = null;       // équipe gagnante ('A' / 'B')
+    this.wins = { A: 0, B: 0 }; // manches gagnées par chaque équipe
+    this.solo = false;        // mode entraînement (le 2e joueur est le mannequin)
     this.onPlay = null;       // appelé au début de chaque manche (capture de la souris)
   }
 
@@ -39,13 +44,7 @@ export class Match {
   get canAct() { return this.phase === 'play'; }
   get timeLeft() { return Math.max(0, this.deadline - performance.now() / 1000); }
   get myTeam() { return teamOf(this.myId); }
-
-  // Éliminations cumulées d'une équipe
-  teamScore(team) {
-    let n = 0;
-    for (const [id, k] of this.combat.scores) if (teamOf(id) === team) n += k;
-    return n;
-  }
+  get otherTeam() { return this.myTeam === 'B' ? 'A' : 'B'; }
 
   // ================= Côté hôte =================
 
@@ -102,22 +101,32 @@ export class Match {
   }
 
   // Appelé par le combat (sur l'hôte) à chaque élimination
-  onKill(victim, killer) {
+  onKill(victim) {
     if (!this.isAuthority() || this.phase !== 'play') return;
-    const team = teamOf(killer);
-    if (this.teamScore(team) >= CONFIG.match.killsToWin) {
-      this.broadcastPhase('victory', 0, { winner: team });
-      return;
-    }
-    // Manche finie quand toute l'équipe de la victime est éliminée (1c1 : tout de suite)
+    // Manche finie quand toute l'équipe de la victime est éliminée (1c1 : tout de suite) :
+    // l'autre équipe gagne la manche, et la partie si c'est sa 10e manche gagnée
     const left = membersOf(teamOf(victim)).filter((id) => this.combat.alive.get(id) !== false);
-    if (left.length === 0) this.broadcastPhase('roundEnd', CONFIG.match.roundEndTime, { winner: team });
+    if (left.length > 0) return;
+    const team = teamOf(victim) === 'A' ? 'B' : 'A';
+    this.wins[team]++;
+    if (this.wins[team] >= CONFIG.match.roundsToWin) {
+      this.broadcastPhase('victory', 0, { winner: team, stats: Object.fromEntries(this.combat.stats) });
+    } else {
+      this.broadcastPhase('roundEnd', CONFIG.match.roundEndTime, { winner: team });
+    }
   }
 
-  rematch() {
-    if (!this.isAuthority()) return;
-    this.combat.scores.clear();
+  // Nouvelle partie : scores et statistiques à zéro
+  clearScores() {
+    this.wins = { A: 0, B: 0 };
+    this.combat.stats.clear();
     this.round = 0;
+  }
+
+  // « Rejouer » : seul l'hôte peut relancer une partie
+  rematch() {
+    if (!this.isAuthority() || this.phase !== 'victory') return;
+    this.clearScores();
     this.startPick();
   }
 
@@ -126,8 +135,7 @@ export class Match {
     if (!this.isAuthority()) return;
     teams.delete(id);
     this.picks.delete(id);
-    this.combat.scores.clear();
-    this.round = 0;
+    this.clearScores();
     this.broadcastPhase('waiting', 0);
     this.broadcastLobby();
   }
@@ -141,7 +149,7 @@ export class Match {
   broadcastPhase(phase, dur, extra = {}) {
     const msg = {
       t: 'phase', phase, dur, round: this.round, mode: this.mode,
-      scores: Object.fromEntries(this.combat.scores),
+      wins: { ...this.wins },
       picks: Object.fromEntries(this.picks),
       teams: Object.fromEntries(teams),
       ...extra,
@@ -166,18 +174,12 @@ export class Match {
     else this.net.send({ t: 'team', team });
   }
 
-  requestRematch() {
-    if (this.isAuthority()) this.rematch();
-    else this.net.send({ t: 'rematch' });
-  }
-
   handleMessage(msg) {
     if (msg.t === 'phase') this.applyPhase(msg);
     if (msg.t === 'lobby' && !this.isAuthority()) this.applyLobby(msg);
     if (!this.isAuthority()) return;
     if (msg.t === 'pick') this.picks.set(msg.id, { character: msg.character, weapon: msg.weapon });
     if (msg.t === 'team') this.assignTeam(msg.id, msg.team);
-    if (msg.t === 'rematch' && this.phase === 'victory') this.rematch();
   }
 
   applyLobby(msg) {
@@ -195,11 +197,12 @@ export class Match {
     this.mode = msg.mode ?? this.mode;
     this.deadline = performance.now() / 1000 + msg.dur;
     this.winner = msg.winner ?? null;
-    this.combat.scores = new Map(Object.entries(msg.scores));
+    this.wins = { A: 0, B: 0, ...msg.wins };
     if (!this.isAuthority()) {
       this.picks = new Map(Object.entries(msg.picks));
       if (msg.teams) setTeams(msg.teams);
     }
+    this.ui.setScore(this.wins[this.myTeam] ?? 0, this.wins[this.otherTeam] ?? 0); // manches gagnées
     const won = this.winner === this.myTeam;
 
     switch (msg.phase) {
@@ -221,13 +224,15 @@ export class Match {
         this.ui.banner(won ? 'Manche gagnée !' : 'Manche perdue', 2000);
         break;
 
-      case 'victory': {
+      case 'victory':
         document.exitPointerLock?.();
-        const other = this.myTeam === 'A' ? 'B' : 'A';
-        this.ui.showVictory(won, this.teamScore(this.myTeam), this.teamScore(other));
+        this.ui.showVictory({
+          won, me: this.wins[this.myTeam] ?? 0, them: this.wins[this.otherTeam] ?? 0,
+          rows: this.statRows(msg.stats ?? {}),
+          canReplay: this.isAuthority(), // seul l'hôte choisit de relancer
+        });
         sfx.play(won ? 'victory' : 'defeat');
         break;
-      }
 
       case 'waiting':
         this.ui.hidePick();
@@ -267,6 +272,27 @@ export class Match {
     r.setCharacter(pick.character);
     r.setWeapon(pick.weapon);
     r.setMarker(this.mode === '2v2' ? TEAM_INFO[teamOf(id)]?.color ?? null : null);
+  }
+
+  // Lignes du tableau de fin de partie : un joueur par ligne, mon équipe d'abord
+  statRows(stats) {
+    const order = (id) => (teamOf(id) === this.myTeam ? 0 : 100) + parseInt(id.slice(1));
+    return [...teams.keys()].sort((a, b) => order(a) - order(b)).map((id) => ({
+      team: teamOf(id),
+      me: id === this.myId,
+      name: this.playerName(id),
+      character: CHARACTERS[(this.picks.get(id) ?? DEFAULT_PICK).character]?.name ?? '',
+      damage: Math.round(stats[id]?.damage ?? 0),
+      kills: stats[id]?.kills ?? 0,
+      deaths: stats[id]?.deaths ?? 0,
+    }));
+  }
+
+  // Nom affiché d'un joueur (comme dans le salon) : « Joueur 2 », « Joueur 1 (hôte) », « Mannequin »…
+  playerName(id) {
+    if (this.solo) return id === this.myId ? 'Toi' : 'Mannequin';
+    const name = `Joueur ${parseInt(id.slice(1)) + 1}${id === 'p0' ? ' (hôte)' : ''}`;
+    return id === this.myId ? `${name} — toi` : name;
   }
 
   // Coéquipiers encore en vie (pour la caméra du joueur éliminé en 2c2)

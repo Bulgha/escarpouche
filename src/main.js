@@ -126,7 +126,7 @@ net.onWelcome = ({ id, mode }) => {
   player.respawn(spawnFor(id));
 };
 
-const MATCH_MESSAGES = ['phase', 'pick', 'rematch', 'lobby', 'team'];
+const MATCH_MESSAGES = ['phase', 'pick', 'lobby', 'team'];
 net.onMessage = (msg) => {
   if (msg.id === net.myId) return;
   if (msg.t === 'state') return getRemote(msg.id).pushState(msg);
@@ -166,6 +166,7 @@ net.onStatus = (status, info) => {
         match.playerLeft(info);
       } else {
         ui.setLobbyMessage('L\'hôte a quitté la partie.');
+        ui.setVictoryNote('L\'hôte a quitté la partie.'); // si le tableau de fin de partie est affiché
         ui.setNetStatus('Hôte déconnecté');
       }
       break;
@@ -201,6 +202,7 @@ const dummyShift = new THREE.Vector3(); // écart avec son trajet (tiré par l'�
 function startSolo() {
   solo = true;
   ui.setSolo(true); // bouton « Retour au menu » dans le menu pause
+  match.solo = true; // tableau de fin de partie : « Toi » contre « Mannequin »
   net.myId = 'p0';
   match.setMode('1v1');
   teams.set('p1', 'B');
@@ -234,10 +236,10 @@ const ui = new UI({
   onSolo: () => { ui.showInGame('Entraînement : un mannequin bouge en face'); startSolo(); },
   onPlay: () => input.lock(),
   onChoose: (kind, value) => match.choose(kind, value),
-  onRematch: () => match.requestRematch(),
+  onRematch: () => match.rematch(), // « Rejouer » (l'hôte seulement)
   onTeam: (team) => match.chooseTeam(team),
   onStart: () => match.startGame(),
-  onQuit: () => location.reload(), // entraînement : on recharge la page pour revenir au menu d'accueil
+  onQuit: () => location.reload(), // entraînement ou fin de partie : on recharge la page pour revenir au menu d'accueil
 });
 input.onLockChange = (locked) => {
   // Souris libérée pendant une manche = le joueur a appuyé sur Échap : menu pause
@@ -275,9 +277,10 @@ const abilities = new Abilities({
 match.abilities = abilities;
 combat.canShoot = () => abilities.canShoot();             // figé, endormi, ligoté, pancarte levée, pipi…
 combat.isInvincible = (id) => abilities.isInvincible(id); // pancarte de Mael
-combat.damageDealt = (id) => abilities.gilles.damageFactor(id); // Auto-tremblement de Gilles Roux : ×2
+combat.damageDealt = (id) => abilities.gilles.damageFactor(id); // Auto-tremblement de Gilles : ×2
 combat.damageTaken = (id) => abilities.hugues.damageFactor(id); // ligoté à la chaise : ×0,5
-// Tremblement de Gilles Roux : les tirs partent de travers (écart maximal, en radians)
+combat.hitKids = (owner, test) => abilities.gaspouille.hitKids(owner, test); // explosion du condensateur
+// Tremblement de Gilles : les tirs partent de travers (écart maximal, en radians)
 combat.aimSpread = () => (abilities.shaking ? THREE.MathUtils.degToRad(CONFIG.characters.gilles.tremor.spread) : 0);
 
 // Vision floue (Tiers temps de Mael) : on floute l'image 3D, pas l'interface
@@ -344,16 +347,19 @@ function loop() {
   viewmodel.update(dt, {
     speed: Math.hypot(player.velocity.x, player.velocity.z) * (player.onGround ? 1 : 0.2),
     charge: combat.charge,
-    boomerangOut: !!combat.boomerangOut,
+    itemOut: combat.itemOut, // boomerang en vol, condensateur lancé, bout du câble parti
     visible: player.alive && match.phase !== 'pick' && !abilities.handsBusy(), // arme rangée : pancarte, pipi, ligoté…
-    shake: abilities.shaking, // Tremblement de Gilles Roux (ou son Auto-tremblement)
+    shake: abilities.shaking, // Tremblement de Gilles (ou son Auto-tremblement)
   });
   // Effets des capacités sur l'écran : flou, vue aplatie, figé, endormi, bourré
   const blurLeft = abilities.blurUntil - performance.now() / 1000;
   setBlur(player.alive && blurLeft > 0 ? Math.ceil(7 * Math.min(1, blurLeft / 0.6)) : 0);
   setFlat(player.alive && abilities.flattened);
   const alive = player.alive;
-  ui.setStatus({ frozen: alive && abilities.frozen, sleep: alive && abilities.asleep, drunk: alive && abilities.drunk });
+  ui.setStatus({
+    frozen: alive && abilities.frozen, sleep: alive && abilities.asleep, drunk: alive && abilities.drunk,
+    wig: alive && abilities.arthur.wearingWig(), // perruque d'Arthur sur la tête
+  });
 
   renderer.render(scene, camera);
 

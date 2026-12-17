@@ -3,7 +3,9 @@
 // 1. Hugues appuie sur E : il a 5 s pour viser un élève (n'importe quel joueur, même un coéquipier)
 //    et cliquer. Le joueur visé s'affiche en surbrillance. E à nouveau : annulé (sans recharge).
 // 2. L'élève désigné doit ramasser 3 pinces posées par terre autour de lui (en surbrillance,
-//    et visibles à travers les murs pour lui) en moins de 10 s. Il suffit de passer dessus.
+//    et visibles à travers les murs pour lui) en moins de 6 s. Il suffit de passer dessus.
+//    Les pinces sont à la couleur de son équipe (bleues ou rouges) : quand deux Hugues
+//    se désignent l'un l'autre, chacun sait lesquelles sont les siennes.
 // 3. Raté : il est ligoté à une chaise. Il ne peut plus bouger, ni tirer, ni utiliser ses
 //    capacités (il peut seulement tourner la tête), mais il subit 2 fois moins de dégâts.
 //    Il clique très vite pour se détacher : une barre verticale montre où il en est,
@@ -20,12 +22,20 @@ import { CONFIG } from '../config.js';
 import { sfx } from '../audio.js';
 import { particles } from '../effects.js';
 import { getModel } from '../models.js';
+import { TEAM_INFO, teamOf } from '../teams.js';
 import { now, mat, disposeTree, playerBox } from './common.js';
 
 const E = CONFIG.characters.hugues.endOfClass;
 const MAX_AIM = 60;        // portée de la visée pour désigner (m) : toute la salle
 const PLIER_LENGTH = 0.45; // pinces bien plus grandes que des vraies, pour les voir par terre
-const GLOW = 0xffd23f;
+const GLOW = 0xffd23f;     // surbrillance du joueur visé par Hugues
+
+// Couleur des pinces d'un élève : celle de son équipe (jaune s'il n'a pas d'équipe)
+const PLIER_WORDS = { A: 'bleues', B: 'rouges' };
+function plierColors(id) {
+  const team = teamOf(id), info = TEAM_INFO[team];
+  return info ? { color: info.color, css: info.css, word: PLIER_WORDS[team] } : { color: GLOW, css: '#ffd23f', word: '' };
+}
 
 export class HuguesAbilities {
   constructor(ctx) {
@@ -214,7 +224,7 @@ export class HuguesAbilities {
   // Consigne en haut de l'écran et barre « ligoté » du joueur local
   updateHud() {
     const { ctx } = this;
-    let task = null, urgent = false;
+    let task = null, urgent = false, color = null;
     if (this.choosing) {
       const left = Math.max(1, Math.ceil(this.choosing.until - now()));
       task = `FIN DE SÉANCE · ${this.hovered ? 'Clique pour désigner cet élève' : 'Vise un élève et clique'} · ${left} s`;
@@ -222,10 +232,12 @@ export class HuguesAbilities {
     const s = this.sessions.get(ctx.myId);
     if (s?.state === 'collect') {
       const n = s.pliers.length, left = Math.max(0, Math.ceil(s.deadline - now()));
-      task = `FIN DE SÉANCE ! Ramasse les pinces : ${n - s.left} / ${n} · ${left} s`;
+      const what = s.colors.word ? `les pinces ${s.colors.word}` : 'les pinces';
+      task = `FIN DE SÉANCE ! Ramasse ${what} : ${n - s.left} / ${n} · ${left} s`;
       urgent = left <= 3;
+      color = s.colors.css; // consigne à la couleur de ses pinces
     }
-    ctx.ui.setTask(task, urgent);
+    ctx.ui.setTask(task, urgent, color);
     ctx.ui.setUntie(s?.state === 'tied' ? { progress: s.progress, left: E.maxTied - (now() - s.tiedAt) } : null);
   }
 
@@ -276,7 +288,8 @@ class EndOfClass {
     this.target = target;
     this.state = 'collect';       // 'collect' (ramasser les pinces) puis peut-être 'tied' (ligoté)
     this.deadline = now() + E.collectTime;
-    this.pliers = spots.map(([x, z]) => new FloorPliers(scene, x, z, mine));
+    this.colors = plierColors(target); // couleur de son équipe
+    this.pliers = spots.map(([x, z]) => new FloorPliers(scene, x, z, mine, this.colors.color));
     this.left = this.pliers.length;
     this.chair = null;
     this.progress = 0;            // ligoté : 0 → 1 pour se détacher (chez l'élève seulement)
@@ -325,12 +338,33 @@ class EndOfClass {
 
 // ---------------- Une pince posée par terre, en surbrillance ----------------
 // Modèle public/models/pince.glb s'il existe, sinon une pince brucelles toute simple
-// (deux branches fines reliées à l'arrière, ouvertes à l'avant).
-function makePliers() {
+// (deux branches fines reliées à l'arrière, ouvertes à l'avant, poignées de couleur).
+// Elle brille à la couleur de l'équipe de l'élève (`color`).
+// Renvoie { root, glowing : matières qui clignotent, own : matières à jeter avec elle (modèle .glb) }.
+function makePliers(color) {
   const model = getModel('pince', PLIER_LENGTH);
-  if (model) { model.userData.shared = true; return { root: model, metal: null }; }
+  if (model) {
+    // Le modèle partage ses formes et ses matières avec les autres pinces : on copie
+    // ses matières pour les teinter de la couleur de l'équipe sans toucher aux autres.
+    const own = [];
+    model.traverse((o) => {
+      if (!o.isMesh) return;
+      const mats = [].concat(o.material).map((m) => {
+        const c = m.clone();
+        if (c.emissive) c.emissive.setHex(color);
+        own.push(c);
+        return c;
+      });
+      o.material = Array.isArray(o.material) ? mats : mats[0];
+    });
+    model.userData.shared = true;
+    return { root: model, glowing: own.filter((m) => m.emissive), own };
+  }
   const metal = new THREE.MeshStandardMaterial({
-    color: 0xd5d8dd, metalness: 0.5, roughness: 0.3, flatShading: true, emissive: GLOW, emissiveIntensity: 0.4,
+    color: 0xd5d8dd, metalness: 0.5, roughness: 0.3, flatShading: true, emissive: color, emissiveIntensity: 0.4,
+  });
+  const grip = new THREE.MeshStandardMaterial({
+    color, roughness: 0.55, flatShading: true, emissive: color, emissiveIntensity: 0.4,
   });
   const g = new THREE.Group();
   for (const s of [1, -1]) {
@@ -339,7 +373,9 @@ function makePliers() {
     blade.position.z = -PLIER_LENGTH / 2;
     const tip = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.06, 4).rotateX(-Math.PI / 2), metal);
     tip.position.z = -PLIER_LENGTH - 0.03;
-    pivot.add(blade, tip);
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, PLIER_LENGTH * 0.55), grip);
+    handle.position.z = -PLIER_LENGTH * 0.3;
+    pivot.add(blade, tip, handle);
     pivot.rotation.y = s * 0.07;
     g.add(pivot);
   }
@@ -348,30 +384,33 @@ function makePliers() {
   g.position.z = PLIER_LENGTH / 2; // centrée
   const root = new THREE.Group();
   root.add(g);
-  return { root, metal };
+  return { root, glowing: [metal, grip], own: [] };
 }
 
 class FloorPliers {
   // xray : visibles à travers les murs (pour l'élève qui doit les trouver)
-  constructor(scene, x, z, xray) {
+  // color : couleur de l'équipe de l'élève
+  constructor(scene, x, z, xray, color) {
     this.scene = scene;
     this.x = x;
     this.z = z;
+    this.color = color;
     this.pos = new THREE.Vector3(x, 0.15, z);
     this.picked = false;
     this.group = new THREE.Group();
     this.group.position.set(x, 0, z);
-    const { root, metal } = makePliers();
+    const { root, glowing, own } = makePliers(color);
     this.item = root;
-    this.metal = metal;
+    this.glowing = glowing;
+    this.own = own;
     const glow = (opacity) => new THREE.MeshBasicMaterial({
-      color: GLOW, transparent: true, opacity, depthWrite: false, depthTest: !xray, side: THREE.DoubleSide,
+      color, transparent: true, opacity, depthWrite: false, depthTest: !xray, side: THREE.DoubleSide,
     });
     // Anneau au sol (zone où on la ramasse) et colonne de lumière, visibles de loin
     this.ring = new THREE.Mesh(new THREE.RingGeometry(E.pickRadius - 0.1, E.pickRadius, 32).rotateX(-Math.PI / 2), glow(0.8));
     this.ring.position.y = 0.03;
-    this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.6, 8, 1, true), glow(0.3));
-    this.beam.material.blending = THREE.AdditiveBlending;
+    // (mélange normal et non « lumineux » : sur les murs clairs, le bleu et le rouge resteraient pâles)
+    this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.6, 8, 1, true), glow(0.45));
     this.beam.position.y = 1.3;
     if (xray) this.ring.renderOrder = this.beam.renderOrder = 15;
     this.group.add(this.item, this.ring, this.beam);
@@ -385,20 +424,24 @@ class FloorPliers {
     this.item.position.y = 0.12 + Math.sin(t * 4) * 0.04;
     const k = 0.5 + 0.5 * Math.sin(t * 6);
     this.ring.material.opacity = 0.45 + 0.45 * k;
-    this.beam.material.opacity = 0.15 + 0.2 * k;
-    if (this.metal) this.metal.emissiveIntensity = 0.25 + 0.6 * k;
+    this.beam.material.opacity = 0.3 + 0.3 * k;
+    for (const m of this.glowing) m.emissiveIntensity = 0.25 + 0.6 * k;
   }
 
   pick() {
     this.picked = true;
     this.group.visible = false;
     particles.burst(this.pos, { color: 0xd5d8dd, count: 10, speed: 3, size: 0.05, life: 0.5, up: 2 });
-    particles.burst(this.pos, { color: GLOW, count: 10, speed: 2.5, size: 0.05, life: 0.5, up: 2 });
+    particles.burst(this.pos, { color: this.color, count: 10, speed: 2.5, size: 0.05, life: 0.5, up: 2 });
   }
 
   dispose() {
     this.scene.remove(this.group);
-    if (this.item.userData.shared) this.group.remove(this.item); // modèle .glb : matières partagées, gardées
+    if (this.item.userData.shared) {
+      // modèle .glb : ses formes sont partagées (gardées), seules ses matières copiées sont jetées
+      this.group.remove(this.item);
+      for (const m of this.own) m.dispose();
+    }
     disposeTree(this.group);
   }
 }

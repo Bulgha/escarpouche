@@ -1,17 +1,25 @@
-// Combat : tirer, faire voler les projectiles, gérer la vie, les éliminations et le score.
+// Combat : tirer, faire voler les projectiles, gérer la vie et les éliminations.
 //
 // QUI DÉCIDE QUOI ?
 // - Chaque joueur gère ses propres tirs : il crée son projectile et prévient les autres ("fire").
 // - Tout le monde affiche tous les projectiles.
 // - Seul l'HÔTE (l'"autorité") vérifie les touches, retire les points de vie,
-//   compte les éliminations et le score, puis l'annonce à tous ("hit", "kill").
+//   compte les éliminations, puis l'annonce à tous ("hit", "kill").
 //   Ainsi les deux joueurs ne peuvent jamais être en désaccord sur qui a touché qui.
+// - L'hôte tient aussi les statistiques de la partie (dégâts infligés, éliminations, morts),
+//   montrées à tous dans le tableau de fin de partie (voir match.js).
 //
 // Messages :
 //   fire    { pid, w, o:[x,y,z], d:[x,y,z], c }          un tir (c = charge du lance-pierre, 0..1)
 //   hit     { pid, target, by, dmg, hp, blocked }        hôte → tous : un joueur est touché
 //                                                        (blocked : arrêté par la pancarte de Mael, 0 dégât)
-//   kill    { victim, killer, scores:{id:n} }            hôte → tous : élimination
+//   kill    { victim, killer }                           hôte → tous : élimination
+//   boom    { pid, p:[x,y,z] }                           hôte → tous : un condensateur explose ici
+//
+// Condensateur explosif : chacun le voit exploser chez soi (à 1 m du sol, contre le décor),
+// mais c'est l'explosion chez l'hôte qui compte : il blesse les adversaires autour (50 au centre,
+// de moins en moins jusqu'à 3 m) et envoie « boom » pour que tous la voient au même endroit
+// (utile quand il explose sur quelqu'un : seul l'hôte sait qui il a touché).
 
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
@@ -20,6 +28,16 @@ import { sfx } from './audio.js';
 import { particles } from './effects.js';
 import { CHARACTERS } from './characters.js';
 import { sameTeam, teams } from './teams.js';
+
+// Main qui tient l'arme à la 1re personne, vue depuis la caméra (départ du câble coaxial)
+const HAND_OFFSET = new THREE.Vector3(0.27, -0.22, -0.62);
+
+// Distance entre un point et le corps d'un joueur (un cylindre debout : rayon r, hauteur h, pieds en `feet`)
+function distanceToBody(c, feet, r, h) {
+  const across = Math.max(0, Math.hypot(c.x - feet.x, c.z - feet.z) - r);
+  const above = c.y < feet.y ? feet.y - c.y : c.y > feet.y + h ? c.y - feet.y - h : 0;
+  return Math.hypot(across, above);
+}
 
 // Fait dévier une direction au hasard, d'au plus `angle` radians (dans un cône autour d'elle)
 function deviate(dir, angle) {
@@ -42,9 +60,10 @@ export class Combat {
     // Branchés sur les capacités (main.js) :
     this.canShoot = () => true;      // le joueur local peut-il tirer ? (figé, endormi, pancarte, pipi…)
     this.isInvincible = () => false; // hôte : ce joueur ignore-t-il les dégâts ? (pancarte de Mael)
-    this.aimSpread = () => 0;        // écart de visée au hasard, en radians (Tremblement de Gilles Roux)
+    this.aimSpread = () => 0;        // écart de visée au hasard, en radians (Tremblement de Gilles)
     this.damageDealt = () => 1;      // hôte : multiplicateur des dégâts d'un tireur (Auto-tremblement : ×2)
     this.damageTaken = () => 1;      // hôte : multiplicateur des dégâts reçus (ligoté à la chaise : ×0,5)
+    this.hitKids = () => {};         // hôte : (lanceur, test) fait partir les enfants de Gaspouille touchés
 
     // État de l'arme du joueur local
     this.weapon = 'slingshot';
@@ -52,11 +71,12 @@ export class Combat {
     this.charge = 0;         // charge du lance-pierre (0..1)
     this.charging = false;
     this.boomerangOut = null; // pid du boomerang en vol (null = dans la main)
+    this.coaxOut = null;      // pid du bout de câble lancé (null = dans la main)
     this.wasMouseDown = false;
 
     // État tenu par l'hôte
     this.health = new Map(); // id → points de vie
-    this.scores = new Map(); // id → éliminations
+    this.stats = new Map();  // id → { damage, kills, deaths } : dégâts infligés, éliminations, morts (toute la partie)
     this.alive = new Map();  // id → vivant ? (tenu par tout le monde)
 
     this.ui.setWeapon(WEAPON_NAMES[this.weapon]);
@@ -111,7 +131,23 @@ export class Combat {
       }
     } else if (this.weapon === 'boomerang') {
       if (pressed && !this.boomerangOut) this.boomerangOut = this.fire(1);
+    } else if (this.weapon === 'capacitor' || this.weapon === 'coax') {
+      // Comme la sarbacane : maintenir le clic relance dès que l'arme est prête
+      if (down && this.cooldown === 0 && !this.coaxOut) {
+        const pid = this.fire(1);
+        if (this.weapon === 'coax') this.coaxOut = pid;
+        this.cooldown = CONFIG.weapons[this.weapon].fireInterval;
+      }
     }
+  }
+
+  // L'arme a-t-elle quitté la main ? (boomerang en vol, condensateur tout juste lancé,
+  // bout du câble parti) — pour l'arme vue à la 1re personne
+  get itemOut() {
+    if (this.weapon === 'boomerang') return !!this.boomerangOut;
+    if (this.weapon === 'coax') return !!this.coaxOut;
+    if (this.weapon === 'capacitor') return this.cooldown > CONFIG.weapons.capacitor.fireInterval - 0.7; // un nouveau 0,7 s après
+    return false;
   }
 
   // Tir du joueur local : on crée le projectile ici et on prévient les autres
@@ -120,6 +156,8 @@ export class Combat {
     this.camera.updateMatrixWorld(); // direction de visée exacte à l'instant du tir
     this.camera.getWorldDirection(dir);
     deviate(dir, this.aimSpread());  // arme qui tremble : le tir part un peu de travers
+    const lift = CONFIG.weapons[this.weapon].lift;
+    if (lift) { dir.y += lift; dir.normalize(); } // condensateur : lancé un peu vers le haut, en cloche
     const origin = this.camera.position.clone().addScaledVector(dir, 0.5);
     origin.y -= 0.1;
     const pid = `${this.myId}-${this.pidCounter++}`;
@@ -153,13 +191,15 @@ export class Combat {
     p.dispose();
     this.projectiles.delete(pid);
     if (pid === this.boomerangOut) this.boomerangOut = null;
+    if (pid === this.coaxOut) this.coaxOut = null;
   }
 
   updateProjectiles(dt) {
     for (const p of this.projectiles.values()) {
-      p.update(dt, this.colliders, this.positionOf(p.owner));
+      if (!p.dead) p.update(dt, this.colliders, this.positionOf(p.owner), p.weapon === 'coax' ? this.handOf(p.owner) : null);
       if (!p.dead && this.isAuthority() && this.canAct()) this.checkHits(p);
-      if (p.dead && p.hitWorld) {
+      if (p.dead && p.exploded) this.explode(p);
+      else if (p.dead && p.hitWorld) {
         // Impact contre le décor : petits éclats
         particles.burst(p.pos, { color: 0xb0b0b0, count: 8, speed: 3, size: 0.05, life: 0.4 });
         sfx.play('impact', p.pos);
@@ -168,10 +208,64 @@ export class Combat {
     }
   }
 
+  // Un projectile a touché quelqu'un (ou un enfant de Gaspouille) : il s'arrête… chacun à sa façon
+  stopProjectile(p, target = null) {
+    if (p.weapon === 'boomerang') { // il repart vers son lanceur
+      if (target) p.hitTargets.add(target);
+      p.returning = true;
+    } else if (p.weapon === 'coax') p.retract(); // le câble revient dans la main
+    else if (p.weapon === 'capacitor') p.detonate(); // il explose
+    else this.removeProjectile(p.pid);
+  }
+
+  // ---------------- Condensateur explosif ----------------
+  // L'explosion se voit chez tout le monde ; chez l'hôte, elle blesse aussi les adversaires autour
+  explode(p) {
+    const W = CONFIG.weapons.capacitor;
+    const c = p.pos.clone();
+    this.blastEffect(c);
+    if (!this.isAuthority() || !this.canAct()) return;
+    if (this.net.connected) this.net.send({ t: 'boom', pid: p.pid, p: c.toArray().map((v) => +v.toFixed(2)) });
+    const { hitRadius, hitHeight } = CONFIG.combat;
+    for (const id of this.allPlayerIds()) {
+      if (sameTeam(id, p.owner) || this.alive.get(id) === false) continue; // pas de tir allié, pas le lanceur
+      const feet = this.positionOf(id);
+      if (!feet) continue;
+      // 50 au centre, de moins en moins en s'éloignant, 0 à 3 m (distance jusqu'au corps)
+      const d = distanceToBody(c, feet, hitRadius, hitHeight);
+      const dmg = Math.round(W.damage * Math.max(0, 1 - d / W.blastRadius) * p.boost);
+      if (dmg > 0) this.applyDamage(id, dmg, p.owner, p.pid);
+    }
+    const K = CONFIG.characters.gaspouille.kid;
+    this.hitKids(p.owner, (feet) => distanceToBody(c, feet, K.radius, K.height) < W.blastRadius);
+  }
+
+  // Étincelles électriques, flamme, fumée, bouts d'aluminium et onde de choc de 3 m
+  blastEffect(c) {
+    particles.burst(c, { color: 0xbfe6ff, count: 18, speed: 9, size: 0.045, life: 0.35, gravity: 4, up: 1.2 });
+    particles.burst(c, { color: 0xffb347, count: 16, speed: 5, size: 0.13, life: 0.4, gravity: 2, up: 1.5 });
+    particles.burst(c, { color: 0x5b5b5b, count: 14, speed: 2.2, size: 0.3, life: 1.0, gravity: -1.5, up: 2 });
+    particles.burst(c, { color: 0xc9ccd4, count: 10, speed: 6, size: 0.05, life: 0.8, gravity: 9, up: 2 });
+    particles.shockwave(c, CONFIG.weapons.capacitor.blastRadius, 0xffd27a);
+    sfx.play('capBoom', c);
+  }
+
   // Position (pieds) d'un joueur, vue de cette machine
   positionOf(id) {
     if (id === this.myId) return this.player.position;
     return this.remotes.get(id)?.latestPos ?? null;
+  }
+
+  // Position de la main d'un joueur (d'où part le câble coaxial)
+  handOf(id) {
+    if (id === this.myId) return this.camera.localToWorld(HAND_OFFSET.clone());
+    const r = this.remotes.get(id);
+    if (!r?.group.visible) return null;
+    if (r.parts?.hand) return r.parts.hand.getWorldPosition(new THREE.Vector3()); // personnage animé
+    // Forme simple : devant l'épaule droite
+    const yaw = r.group.rotation.y;
+    return r.group.position.clone().add(new THREE.Vector3(
+      -Math.sin(yaw) * 0.35 + Math.cos(yaw) * 0.25, 1.25, -Math.cos(yaw) * 0.35 - Math.sin(yaw) * 0.25));
   }
 
   allPlayerIds() {
@@ -180,12 +274,15 @@ export class Combat {
 
   // ---------------- Autorité (hôte uniquement) ----------------
   checkHits(p) {
+    if (p.harmless) return; // câble qui revient dans la main
     for (const id of this.allPlayerIds()) {
       // On ne se touche pas soi-même, ni ses coéquipiers (2c2 : pas de tir allié)
       if (sameTeam(id, p.owner) || p.hitTargets.has(id) || this.alive.get(id) === false) continue;
       const pos = this.positionOf(id);
       if (!pos || !p.hitsPlayer(pos)) continue;
 
+      // Le condensateur explose au contact : l'explosion blesse tout le monde autour (voir explode)
+      if (p.weapon === 'capacitor') { p.detonate(); return; }
       p.hitTargets.add(id);
       if (this.isInvincible(id)) { // Mael derrière sa pancarte : le tir s'arrête sans dégâts
         const hp = this.health.get(id) ?? CONFIG.player.maxHealth;
@@ -193,7 +290,7 @@ export class Combat {
         return;
       }
       const killed = this.applyDamage(id, p.damage, p.owner, p.pid);
-      if (killed || p.weapon !== 'boomerang') return; // un caillou / une fléchette ne touche qu'une fois
+      if (killed || p.weapon !== 'boomerang') return; // un caillou, une fléchette, un coup de câble : une seule fois
       p.returning = true;                               // le boomerang repart vers son lanceur
     }
   }
@@ -204,14 +301,25 @@ export class Combat {
     if (!this.isAuthority() || !this.canAct() || this.alive.get(target) === false) return false;
     if (this.isInvincible(target)) return false; // pancarte de Mael levée
     dmg *= this.damageTaken(target);             // ligoté à la chaise : 2 fois moins
-    const hp = Math.max(0, (this.health.get(target) ?? CONFIG.player.maxHealth) - dmg);
+    const before = this.health.get(target) ?? CONFIG.player.maxHealth;
+    const hp = Math.max(0, before - dmg);
     this.health.set(target, hp);
+    this.addStat(by, 'damage', before - hp);     // dégâts vraiment infligés (pas plus que les PV restants)
     this.broadcast({ t: 'hit', pid, target, by, dmg, hp });
     if (hp > 0) return false;
-    this.scores.set(by, (this.scores.get(by) ?? 0) + 1);
-    this.broadcast({ t: 'kill', victim: target, killer: by, scores: Object.fromEntries(this.scores) });
-    this.onKill?.(target, by); // la manche se termine (voir match.js)
+    this.addStat(by, 'kills', 1);
+    this.addStat(target, 'deaths', 1);
+    this.broadcast({ t: 'kill', victim: target, killer: by });
+    this.onKill?.(target, by); // la manche se termine peut-être (voir match.js)
     return true;
+  }
+
+  // Statistiques de la partie (hôte uniquement)
+  addStat(id, key, n) {
+    if (id == null) return;
+    const s = this.stats.get(id) ?? { damage: 0, kills: 0, deaths: 0 };
+    s[key] += n;
+    this.stats.set(id, s);
   }
 
   // Envoie à tous les autres ET applique chez soi
@@ -227,11 +335,18 @@ export class Combat {
         if (msg.id !== this.myId) this.spawnProjectile(msg);
         break;
 
+      case 'boom': { // l'hôte : le condensateur explose ici (s'il n'a pas déjà explosé chez nous)
+        const p = this.projectiles.get(msg.pid);
+        if (!p || msg.id === this.myId) break;
+        this.blastEffect(new THREE.Vector3(...msg.p));
+        this.removeProjectile(msg.pid);
+        break;
+      }
+
       case 'hit': {
         const p = this.projectiles.get(msg.pid);
         const at = p?.pos.clone();
-        if (p && p.weapon !== 'boomerang') this.removeProjectile(msg.pid);
-        if (p && p.weapon === 'boomerang') { p.hitTargets.add(msg.target); p.returning = true; }
+        if (p) this.stopProjectile(p, msg.target);
         if (msg.blocked) { // arrêté par la pancarte de Mael : aucun dégât
           // (pas d'éclats chez Mael lui-même : ils lui arriveraient en plein visage)
           if (at && msg.target !== this.myId) particles.burst(at, { color: 0xffffff, count: 12, speed: 4 });
@@ -259,7 +374,6 @@ export class Combat {
         sfx.play(msg.victim === this.myId ? 'death' : msg.killer === this.myId ? 'kill' : 'impact', pos);
       }
         this.alive.set(msg.victim, false);
-        for (const [id, n] of Object.entries(msg.scores)) this.scores.set(id, n);
         if (msg.victim === this.myId) {
           this.player.alive = false;
           this.player.health = 0;
@@ -278,27 +392,21 @@ export class Combat {
     }
   }
 
-  // Remise à zéro entre deux manches (les scores, eux, sont gardés)
+  // Remise à zéro entre deux manches (les statistiques, elles, sont gardées jusqu'à la fin de la partie)
   reset() {
     for (const pid of [...this.projectiles.keys()]) this.removeProjectile(pid);
     this.cooldown = 0;
     this.charge = 0;
     this.charging = false;
     this.boomerangOut = null;
+    this.coaxOut = null;
     this.health.clear();
     this.alive.clear();
   }
 
   updateHud() {
     this.ui.setHealth(this.player.health, CONFIG.player.maxHealth);
-    // Score de mon équipe — score de l'équipe adverse
-    let mine = 0, theirs = 0;
-    for (const [id, n] of this.scores) {
-      if (sameTeam(id, this.myId)) mine += n;
-      else theirs += n;
-    }
-    this.ui.setScore(mine, theirs);
-
+    // (le score en haut de l'écran, en manches gagnées, est affiché par match.js)
     let status = '';
     if (this.weapon === 'boomerang') status = this.boomerangOut ? 'en vol…' : 'prêt';
     else if (this.cooldown > 0) status = 'recharge';

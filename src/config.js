@@ -50,6 +50,25 @@ export const CONFIG = {
       radius: 0.7,               // grande zone de collision
       maxFlightTime: 4,          // sécurité : revient dans la main au bout de 4 s quoi qu'il arrive
     },
+    capacitor: {                 // Condensateur explosif
+      damage: 50,                // dégâts au centre de l'explosion…
+      blastRadius: 3,            // …de moins en moins en s'éloignant : 0 à 3 m du centre
+      fireInterval: 1.5,         // un lancer toutes les 1,5 s
+      speed: 15,
+      lift: 0.3,                 // lancé un peu vers le haut : trajectoire en cloche
+      gravity: 16,
+      burstHeight: 1,            // explose en redescendant à 1 m du sol
+                                 // (ou tout de suite s'il touche quelqu'un ; il rebondit sur les murs et le plafond)
+      radius: 0.15,
+    },
+    coax: {                      // Câble coaxial : coup de fouet
+      damage: 35,
+      fireInterval: 0.9,         // un coup toutes les 0,9 s
+      range: 6,                  // le bout du câble part jusqu'à 6 m…
+      speed: 32,                 // …très vite…
+      returnSpeed: 26,           // …puis revient dans la main (sans toucher personne au retour)
+      radius: 0.3,               // bout du câble assez large pour toucher facilement
+    },
   },
 
   combat: {
@@ -75,11 +94,11 @@ export const CONFIG = {
         cooldown: 25,
         chooseTime: 5,           // secondes pour viser un élève et cliquer (sinon, annulé sans recharge)
         pliers: 3,               // pinces à ramasser par terre…
-        collectTime: 10,         // …en moins de 10 s, sinon ligoté à une chaise
+        collectTime: 6,          // …en moins de 6 s, sinon ligoté à une chaise
         minDistance: 3,          // les pinces apparaissent entre 3 et 7 m de l'élève désigné
         maxDistance: 7,
         pickRadius: 0.9,         // il suffit de passer à 0,9 m d'une pince pour la ramasser
-        clicks: 20,              // ligoté : environ 20 clics rapides pour se détacher…
+        clicks: 10,              // ligoté : environ 10 clics rapides pour se détacher…
         untieDecay: 0.12,        // …la barre redescend de 12 % par seconde quand on ne clique pas…
         maxTied: 8,              // …et on est détaché au bout de 8 s quoi qu'il arrive
         damageTaken: 0.5,        // ligoté : 2 fois moins de dégâts reçus
@@ -88,7 +107,7 @@ export const CONFIG = {
     arthur: {
       airstrike: {
         delay: 2,              // impact 2 s après la pose du repère
-        radius: 3,             // rayon de l'explosion (m)
+        radius: 4,             // rayon de l'explosion (m)
         damage: 50,
         cooldown: 15,
         maxRange: 30,          // si on vise trop haut, repère posé à 30 m maximum
@@ -96,13 +115,13 @@ export const CONFIG = {
         planeSpeed: 15,
         fallTime: 0.5,         // durée de chute de l'obus
       },
-      hairWall: {
-        duration: 8,
+      redHair: {               // Cheveux roux
         cooldown: 15,
-        distance: 2.5,         // posé à 2,5 m devant Arthur
-        width: 5,
-        height: 4,             // jusqu'au plafond : bloque complètement la vue
-        riseTime: 0.4,         // temps pour sortir du sol
+        duration: 5,           // l'adversaire qui marche sur la perruque la porte 5 s :
+                               // elle lui cache le haut et les côtés de l'écran
+        radius: 0.7,           // il suffit de passer à 0,7 m de la perruque
+        maxActive: 2,          // perruques posées en même temps (la plus ancienne disparaît)
+        placeDistance: 0.8,    // posée juste devant Arthur
       },
     },
     gaspouille: {
@@ -132,7 +151,7 @@ export const CONFIG = {
         damagePerTick: 8,
         tickInterval: 0.25,    // 32 dégâts par seconde au maximum
         drops: 220,            // gouttes par seconde (le débit du jet)
-        speed: 8,              // vitesse du jet (m/s) : environ 5 m de portée
+        speed: 12,             // puissance du jet (m/s) : environ 10 m de portée (15 m en visant un peu vers le haut)
         width: 0.25,           // épaisseur du jet pour toucher
       },
       jagerbomb: {
@@ -159,15 +178,15 @@ export const CONFIG = {
     victor: {
       question: {
         cooldown: 20,
-        answerTime: 10,        // secondes pour répondre (les questions sont dans src/questions.js)
+        answerTime: 5,         // secondes pour répondre (les questions sont dans src/questions.js)
         penalty: 4,            // mauvaise réponse ou trop tard : vue aplatie pendant 4 s
         flatten: 0.25,         // vue aplatie : l'image ne fait plus que 25 % de la hauteur de l'écran
       },
       scarf: {
         cooldown: 10,
-        range: 8,              // portée (m) : l'écharpe s'arrête aux murs et aux meubles
+        range: 12,             // portée (m) : l'écharpe s'arrête aux murs et aux meubles
         speed: 40,             // vitesse de l'écharpe (m/s)
-        width: 0.3,            // épaisseur de l'écharpe pour toucher (m)
+        width: 1,              // largeur de la zone qui attrape (m) : elle attrape même en visant un peu à côté
         pullDistance: 1.5,     // l'adversaire touché est ramené à 1,5 m devant Victor…
         pullSpeed: 20,         // …à 20 m/s…
         pullHop: 7,            // …avec un petit saut pour passer par-dessus les paillasses
@@ -199,7 +218,7 @@ export const CONFIG = {
 
   match: {
     players: { '1v1': 2, '2v2': 4 }, // nombre de joueurs selon le mode
-    killsToWin: 10,        // éliminations (d'équipe en 2c2) pour gagner
+    roundsToWin: 10,       // manches à gagner pour remporter la partie (le score en haut de l'écran)
     pickTime: 5,      // secondes pour choisir perso + arme (validé à la fin)
     roundEndTime: 2.5, // pause après une élimination avant l'écran de choix
   },

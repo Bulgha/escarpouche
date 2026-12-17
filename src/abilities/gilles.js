@@ -1,4 +1,4 @@
-// Capacités de Gilles Roux.
+// Capacités de Gilles.
 //
 // A - Tremblement : pendant 3 s, l'arme de chaque adversaire tremble et ses tirs partent de travers.
 // E - Auto-tremblement : pendant 3 s, c'est l'arme de Gilles qui tremble (ses tirs partent

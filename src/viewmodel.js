@@ -1,8 +1,11 @@
 // Arme tenue en main, vue à la première personne (accrochée à la caméra).
 // Elle balance quand on court, recule quand on tire, et le lance-pierre se tend en chargeant.
+// Condensateur : un nouveau réapparaît dans la main peu après chaque lancer.
+// Câble coaxial : le bout qui pend de la main disparaît pendant le coup de fouet (il vole, voir weapons.js).
 
 import * as THREE from 'three';
 import { CHARACTERS } from './characters.js';
+import { makeCapacitor, makeCableCoil, makeCableEnd } from './weaponModels.js';
 
 const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.7, ...extra });
 
@@ -16,10 +19,13 @@ export class Viewmodel {
     this.recoil = 0;
     this.skin = mat(0xe0a882);
     this.sleeve = mat(0x2b2b2e);
+    this.inHand = 1; // 0..1 : le condensateur réapparaît en grossissant
     this.weapons = {
       slingshot: this.makeSlingshot(),
       blowgun: this.makeBlowgun(),
       boomerang: this.makeBoomerang(),
+      capacitor: this.makeCapacitor(),
+      coax: this.makeCoax(),
     };
     // Main + manche
     const hand = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.11), this.skin);
@@ -75,6 +81,27 @@ export class Viewmodel {
     return g;
   }
 
+  makeCapacitor() {
+    const g = new THREE.Group();
+    this.capacitor = makeCapacitor();
+    this.capacitor.scale.setScalar(0.6);
+    this.capacitor.position.set(0, 0.07, -0.02);
+    this.capacitor.rotation.set(-0.25, 0.4, 0); // un peu penché vers l'avant
+    g.add(this.capacitor);
+    return g;
+  }
+
+  makeCoax() {
+    const g = new THREE.Group();
+    const coil = makeCableCoil();
+    coil.position.set(0, 0.03, 0.01);
+    this.coaxEnd = makeCableEnd(0.13);
+    this.coaxEnd.position.set(0, 0.0, -0.05);
+    this.coaxEnd.rotation.x = -0.35; // le bout pend un peu vers le bas
+    g.add(coil, this.coaxEnd);
+    return g;
+  }
+
   setWeapon(w) {
     this.weapon = w;
     for (const [k, mesh] of Object.entries(this.weapons)) mesh.visible = k === w;
@@ -89,18 +116,22 @@ export class Viewmodel {
 
   kick() { this.recoil = 1; }
 
-  // state : { speed, charge, boomerangOut, visible, shake }   shake : l'arme tremble (Tremblement)
-  update(dt, { speed = 0, charge = 0, boomerangOut = false, visible = true, shake = false } = {}) {
+  // state : { speed, charge, itemOut, visible, shake }
+  //   itemOut : l'arme a quitté la main (boomerang en vol, condensateur lancé, bout du câble parti)
+  //   shake : l'arme tremble (Tremblement)
+  update(dt, { speed = 0, charge = 0, itemOut = false, visible = true, shake = false } = {}) {
     this.root.visible = visible;
     this.time += dt * (2 + speed * 1.3);
     const bob = Math.min(1, speed / 7);
     this.recoil = Math.max(0, this.recoil - dt * 6);
     const jitter = () => (shake ? (Math.random() - 0.5) : 0);
+    // Câble : la main fouette vers l'avant au lieu de reculer
+    const flick = this.weapon === 'coax' ? Math.sin(this.recoil * Math.PI) * 0.7 : 0;
     this.root.position.set(
       0.28 + Math.cos(this.time) * 0.012 * bob + jitter() * 0.03,
       -0.27 + Math.abs(Math.sin(this.time)) * 0.018 * bob - this.recoil * 0.02 + jitter() * 0.03,
-      -0.55 + this.recoil * 0.08);
-    this.root.rotation.set(this.recoil * 0.15 + jitter() * 0.12, jitter() * 0.12, jitter() * 0.2);
+      -0.55 + this.recoil * 0.08 - flick * 0.08);
+    this.root.rotation.set(this.recoil * 0.15 - flick + jitter() * 0.12, jitter() * 0.12, jitter() * 0.2);
 
     if (this.weapon === 'slingshot') {
       // L'élastique se tend vers l'arrière avec la charge
@@ -110,6 +141,12 @@ export class Viewmodel {
       pts.needsUpdate = true;
       this.pebble.position.set(0, 0.17 - charge * 0.03, pull);
     }
-    if (this.weapon === 'boomerang') this.weapons.boomerang.visible = !boomerangOut;
+    if (this.weapon === 'boomerang') this.weapons.boomerang.visible = !itemOut;
+    if (this.weapon === 'coax') this.coaxEnd.visible = !itemOut;
+    if (this.weapon === 'capacitor') {
+      this.inHand = itemOut ? 0 : Math.min(1, this.inHand + dt * 6);
+      this.capacitor.visible = this.inHand > 0;
+      this.capacitor.scale.setScalar(0.6 * this.inHand);
+    }
   }
 }

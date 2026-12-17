@@ -19,7 +19,7 @@ export const CHARACTERS = {
     name: 'Arthur', color: 0xd8583b, portrait: 'assets/Arthur.jpeg',
     face: { u0: 0.416, u1: 0.601, v0: 0.70, v1: 0.90 },
     hair: 0xb5713a, skin: 0xf0c0a0, top: 0xc8b08a, legs: 0x2b3240, shoes: 0x2a2a2a,
-    abilities: ['Frappe aérienne', 'Mur de cheveux'],
+    abilities: ['Frappe aérienne', 'Cheveux roux'],
   },
   gaspouille: {
     name: 'Gaspouille', color: 0x4caf50, portrait: 'assets/Gaspouille.jpeg',
@@ -50,9 +50,9 @@ export const CHARACTERS = {
     scarf: 0x1a1a1a, scarfStripe: 0x6e6e6e,
     abilities: ['Question de merde', 'Coup d\'écharpe'],
   },
-  // Gilles Roux : pas encore de photo. Visage dessiné en attendant (assets/Gilles.svg).
+  // Gilles : pas encore de photo. Visage dessiné en attendant (assets/Gilles.svg).
   gilles: {
-    name: 'Gilles Roux', color: 0x16a085, portrait: 'assets/Gilles.svg',
+    name: 'Gilles', color: 0x16a085, portrait: 'assets/Gilles.svg',
     face: { u0: 0.2, u1: 0.8, v0: 0.31, v1: 0.89 },
     hair: 0x5b4636, skin: 0xe8b996, top: 0x6d7b8d, legs: 0x3b3f46, shoes: 0x3a2a1e,
     abilities: ['Tremblement', 'Auto-tremblement'],

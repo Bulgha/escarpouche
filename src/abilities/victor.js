@@ -2,11 +2,12 @@
 //
 // A - Question de merde : chaque adversaire reçoit une question à deux réponses (touches 1 et 2).
 //     Il peut bouger et tirer pendant ce temps. Bonne réponse : rien ne se passe.
-//     Mauvaise réponse, ou pas de réponse en 10 s : sa vue est aplatie pendant 4 s
+//     Mauvaise réponse, ou pas de réponse en 5 s : sa vue est aplatie pendant 4 s
 //     (l'image du jeu est écrasée en une bande au milieu de l'écran).
 //     Les questions sont dans src/questions.js.
-// E - Coup d'écharpe : l'écharpe part droit devant (8 m, arrêtée par les murs et les meubles).
-//     Si elle attrape un adversaire, il est ramené à 1,5 m devant Victor. Aucun dégât.
+// E - Coup d'écharpe : l'écharpe part droit devant (12 m, arrêtée par les murs et les meubles)
+//     et attrape même si on vise un peu à côté. L'adversaire attrapé est ramené à 1,5 m
+//     devant Victor. Aucun dégât.
 //
 // Messages : question {}   answer { ok }   scarf { o, d, len }   scarfHit { by, target, to, blocked }
 // C'est l'hôte qui décide si l'écharpe attrape quelqu'un (comme pour les tirs) ;
@@ -158,7 +159,8 @@ export class VictorAbilities {
   // Hôte : l'écharpe vient d'avancer de `from` à `to` mètres le long de la visée. Attrape-t-elle quelqu'un ?
   checkScarf(s, from, to) {
     const { ctx } = this;
-    const r = CONFIG.combat.hitRadius + S.width / 2;
+    const margin = S.width / 2;                 // zone qui attrape, autour du joueur (côtés, haut et bas)
+    const r = CONFIG.combat.hitRadius + margin;
     const p = new THREE.Vector3();
     const steps = Math.max(1, Math.ceil((to - from) / 0.1)); // tous les 10 cm : rien ne passe au travers
     for (let i = 0; i <= steps; i++) {
@@ -167,7 +169,7 @@ export class VictorAbilities {
         if (sameTeam(id, s.owner) || ctx.combat.alive.get(id) === false) continue;
         const feet = ctx.combat.positionOf(id);
         if (!feet || Math.hypot(p.x - feet.x, p.z - feet.z) > r) continue;
-        if (p.y < feet.y - 0.1 || p.y > feet.y + CONFIG.combat.hitHeight) continue;
+        if (p.y < feet.y - margin || p.y > feet.y + CONFIG.combat.hitHeight + margin) continue;
         s.hit = true;
         this.catchPlayer(s, id, feet);
         return;
