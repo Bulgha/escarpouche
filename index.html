@@ -11,53 +11,6 @@
       <div id="crosshair"></div>
       <div id="hitmarker"></div>
       <div id="damage-flash"></div>
-      <!-- Écran cassé (Gilles Roux) : fissures autour d'un point d'impact -->
-      <div id="fx-cracked">
-        <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
-          <defs>
-            <radialGradient id="voile" cx="990" cy="380" r="260" gradientUnits="userSpaceOnUse">
-              <stop offset="0" stop-color="#fff" stop-opacity="0.55"/>
-              <stop offset="0.35" stop-color="#fff" stop-opacity="0.18"/>
-              <stop offset="1" stop-color="#fff" stop-opacity="0"/>
-            </radialGradient>
-          </defs>
-          <circle cx="990" cy="380" r="260" fill="url(#voile)"/>
-          <g class="shadow">
-            <path d="M990 380 L1060 300 L1140 252 L1262 160 L1392 62 L1470 -10
-                     M990 380 L1082 372 L1212 358 L1372 388 L1620 370
-                     M990 380 L1068 452 L1150 522 L1262 640 L1338 762 L1420 910
-                     M990 380 L1002 470 L1022 592 L990 722 L1012 910
-                     M990 380 L930 452 L858 540 L760 652 L642 780 L560 910
-                     M990 380 L908 402 L790 432 L620 470 L420 522 L-10 600
-                     M990 380 L918 328 L820 280 L660 198 L480 108 L330 -10
-                     M990 380 L978 290 L958 190 L990 82 L968 -10
-                     M1030 345 L1046 386 L1030 426 L994 442 L950 426 L934 386 L950 346 L990 330 Z
-                     M1102 282 L1138 334 L1152 392 L1130 452 L1100 492
-                     M906 474 L866 420 L860 368 L882 306 L920 268
-                     M1262 160 L1300 230 L1372 388 M760 652 L700 560 L620 470 M1150 522 L1240 500"/>
-          </g>
-          <g class="lines">
-            <path d="M990 380 L1060 300 L1140 252 L1262 160 L1392 62 L1470 -10
-                     M990 380 L1082 372 L1212 358 L1372 388 L1620 370
-                     M990 380 L1068 452 L1150 522 L1262 640 L1338 762 L1420 910
-                     M990 380 L1002 470 L1022 592 L990 722 L1012 910
-                     M990 380 L930 452 L858 540 L760 652 L642 780 L560 910
-                     M990 380 L908 402 L790 432 L620 470 L420 522 L-10 600
-                     M990 380 L918 328 L820 280 L660 198 L480 108 L330 -10
-                     M990 380 L978 290 L958 190 L990 82 L968 -10
-                     M1030 345 L1046 386 L1030 426 L994 442 L950 426 L934 386 L950 346 L990 330 Z
-                     M1102 282 L1138 334 L1152 392 L1130 452 L1100 492
-                     M906 474 L866 420 L860 368 L882 306 L920 268
-                     M1262 160 L1300 230 L1372 388 M760 652 L700 560 L620 470 M1150 522 L1240 500"/>
-          </g>
-          <g class="fine">
-            <path d="M1040 330 L1110 330 M1060 300 L1090 240 M1212 358 L1250 300 M1068 452 L1120 470
-                     M1022 592 L1080 610 M858 540 L820 500 M790 432 L760 380 M820 280 L840 230
-                     M958 190 L900 160 M1338 762 L1400 740 M642 780 L600 720 M420 522 L400 600"/>
-          </g>
-          <circle cx="990" cy="380" r="9" fill="#fff" opacity="0.9"/>
-        </svg>
-      </div>
       <!-- Bave de Mael sur son propre écran (Tiers temps) -->
       <div id="fx-drool">
         <!-- En haut : un film de bave d'où coulent des gouttes -->
@@ -110,6 +63,13 @@
         <small id="q-note"></small>
       </div>
       <div id="fx-sleep">Zzz…<small>Tu as bu le GHB de Gaspouille</small></div>
+      <!-- Fin de séance (Hugues) : consigne, puis barre pour se détacher de la chaise -->
+      <div id="task"></div>
+      <div id="untie">
+        <b>LIGOTÉ !</b>
+        <div id="untie-bar"><div id="untie-fill"></div><span id="untie-pct">0 %</span></div>
+        <small id="untie-text"></small>
+      </div>
       <div id="score"><span id="score-me">0</span> — <span id="score-them">0</span></div>
       <div id="killmsg"></div>
       <div id="banner"></div>

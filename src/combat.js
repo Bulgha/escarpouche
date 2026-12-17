@@ -43,6 +43,8 @@ export class Combat {
     this.canShoot = () => true;      // le joueur local peut-il tirer ? (figé, endormi, pancarte, pipi…)
     this.isInvincible = () => false; // hôte : ce joueur ignore-t-il les dégâts ? (pancarte de Mael)
     this.aimSpread = () => 0;        // écart de visée au hasard, en radians (Tremblement de Gilles Roux)
+    this.damageDealt = () => 1;      // hôte : multiplicateur des dégâts d'un tireur (Auto-tremblement : ×2)
+    this.damageTaken = () => 1;      // hôte : multiplicateur des dégâts reçus (ligoté à la chaise : ×0,5)
 
     // État de l'arme du joueur local
     this.weapon = 'slingshot';
@@ -137,10 +139,11 @@ export class Combat {
       origin: new THREE.Vector3(...msg.o), dir: new THREE.Vector3(...msg.d),
       charge: Math.max(0, Math.min(1, msg.c)), // l'hôte borne la charge envoyée
     });
+    p.boost = this.damageDealt(msg.id); // décidé au moment du tir
     this.projectiles.set(p.pid, p);
     sfx.play(msg.w, p.pos.clone());
-    if (msg.id === this.myId && msg.w !== 'pince') this.viewmodel?.kick(); // recul de l'arme
-    this.remotes.get(msg.id)?.playShot(msg.w);                             // animation de tir du tireur
+    if (msg.id === this.myId) this.viewmodel?.kick(); // recul de l'arme
+    this.remotes.get(msg.id)?.playShot(msg.w);        // animation de tir du tireur
   }
 
   removeProjectile(pid) {
@@ -200,6 +203,7 @@ export class Combat {
   applyDamage(target, dmg, by, pid = null) {
     if (!this.isAuthority() || !this.canAct() || this.alive.get(target) === false) return false;
     if (this.isInvincible(target)) return false; // pancarte de Mael levée
+    dmg *= this.damageTaken(target);             // ligoté à la chaise : 2 fois moins
     const hp = Math.max(0, (this.health.get(target) ?? CONFIG.player.maxHealth) - dmg);
     this.health.set(target, hp);
     this.broadcast({ t: 'hit', pid, target, by, dmg, hp });
@@ -208,14 +212,6 @@ export class Combat {
     this.broadcast({ t: 'kill', victim: target, killer: by, scores: Object.fromEntries(this.scores) });
     this.onKill?.(target, by); // la manche se termine (voir match.js)
     return true;
-  }
-
-  // Lance un projectile "capacité" (ex. la Pince) depuis la vue du joueur local
-  fireAbility(type) {
-    const prev = this.weapon;
-    this.weapon = type;
-    this.fire(1);
-    this.weapon = prev;
   }
 
   // Envoie à tous les autres ET applique chez soi

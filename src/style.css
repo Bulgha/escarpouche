@@ -195,14 +195,9 @@ input {
   75% { background: rgba(0, 0, 20, 0.35); }
 }
 
-/* Écran cassé (Gilles Roux) et bave (Mael) */
-#fx-cracked, #fx-drool { position: absolute; inset: 0; display: none; overflow: hidden; }
-#fx-cracked.show, #fx-drool.show { display: block; }
-#fx-cracked svg { display: block; width: 100%; height: 100%; }
-#fx-cracked path { fill: none; stroke-linejoin: round; stroke-linecap: round; }
-#fx-cracked .shadow path { stroke: rgba(0, 0, 0, 0.45); stroke-width: 5; transform: translate(2px, 2px); }
-#fx-cracked .lines path { stroke: rgba(255, 255, 255, 0.9); stroke-width: 2.5; }
-#fx-cracked .fine path { stroke: rgba(255, 255, 255, 0.6); stroke-width: 1.2; }
+/* Bave (Mael) */
+#fx-drool { position: absolute; inset: 0; display: none; overflow: hidden; }
+#fx-drool.show { display: block; }
 #fx-drool svg { position: absolute; left: 0; width: 100%; }
 #fx-drool .top { top: 0; height: 48%; }
 #fx-drool .bottom { bottom: 0; height: 30%; }
@@ -240,6 +235,39 @@ input {
 .q-answer.right { border-color: #2fbf71; background: #1e4d36; }
 .q-answer.wrong { border-color: #e5484d; background: #5a2328; }
 #q-note { display: block; margin-top: 8px; font-size: 13px; opacity: 0.85; }
+
+/* Fin de séance (Hugues) : consigne sous le viseur (la question de Victor, elle, est en haut) */
+#task {
+  position: absolute; top: 62%; left: 50%; transform: translateX(-50%);
+  display: none; padding: 8px 18px; border-radius: 10px; white-space: nowrap;
+  background: rgba(10, 15, 25, 0.88); border: 3px solid #ffd23f; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  color: #ffd23f; font-size: 20px; font-weight: 900; letter-spacing: 1px;
+}
+#task.show { display: block; }
+#task.urgent { border-color: #e5484d; animation: task-blink 0.5s steps(1) infinite; }
+@keyframes task-blink { 50% { color: #fff; } }
+
+/* Ligoté à une chaise : barre verticale à remplir en cliquant */
+#untie {
+  position: absolute; top: 50%; left: calc(50% + 110px); transform: translateY(-50%);
+  display: none; flex-direction: column; align-items: center; gap: 8px; width: 170px;
+  text-align: center; text-shadow: 0 2px 6px #000;
+}
+#untie.show { display: flex; }
+#untie b { font-size: 26px; font-weight: 900; letter-spacing: 2px; color: #ffb347; }
+#untie small { font-size: 13px; line-height: 1.3; }
+#untie-bar {
+  position: relative; width: 40px; height: 240px; overflow: hidden; border-radius: 12px;
+  background: rgba(0, 0, 0, 0.6); border: 4px solid #c9a46a;
+  box-shadow: 0 0 0 3px #5b3d1a, 0 6px 16px rgba(0, 0, 0, 0.6);
+}
+#untie-bar.kick { animation: untie-kick 0.15s ease-out; }
+@keyframes untie-kick { from { transform: scale(1.12); } to { transform: scale(1); } }
+#untie-fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: #e5484d; transition: height 0.08s linear; }
+#untie-pct {
+  position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%) rotate(-90deg);
+  font-size: 13px; font-weight: 900; white-space: nowrap;
+}
 
 /* ---------- Écran de choix et victoire ---------- */
 .overlay {

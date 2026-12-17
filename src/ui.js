@@ -18,7 +18,7 @@ export class UI {
     this.locked = false;
     this.paused = false; // Échap pendant une manche
     this.phase = 'waiting';
-    this.fx = {};        // effets affichés à l'écran (figé, endormi, bourré, écran cassé)
+    this.fx = {};        // effets affichés à l'écran (figé, endormi, bourré)
 
     // "Créer une partie" affiche le choix du mode, puis on crée la partie
     $('btn-host').onclick = () => $('mode-choice').classList.toggle('hidden');
@@ -181,18 +181,48 @@ export class UI {
   flashDamage() { flash($('damage-flash'), 100); }
 
   // Effets des capacités adverses sur l'écran (élément #fx-<nom>) :
-  // frozen = figé (Tiers temps), sleep = endormi (GHB), drunk = bourré (Jägerbomb), cracked = écran cassé
+  // frozen = figé (Tiers temps), sleep = endormi (GHB), drunk = bourré (Jägerbomb)
   setStatus(states) {
     for (const [name, on] of Object.entries(states)) {
       if (this.fx[name] === on) continue;
       this.fx[name] = on;
       $(`fx-${name}`).classList.toggle('show', on);
-      if (on && name === 'cracked') {
-        // L'impact n'est jamais au même endroit
-        const x = Math.round(Math.random() * 24 - 12), y = Math.round(Math.random() * 20 - 10);
-        $('fx-cracked').firstElementChild.style.transform = `translate(${x}%, ${y}%) scaleX(${Math.random() < 0.5 ? -1 : 1})`;
-      }
     }
+  }
+
+  // Fin de séance (Hugues) : consigne sous le viseur (null = cachée), qui clignote si urgent
+  setTask(text, urgent = false) {
+    if (text === this._task && urgent === this._taskUrgent) return;
+    this._task = text;
+    this._taskUrgent = urgent;
+    const el = $('task');
+    el.textContent = text ?? '';
+    el.classList.toggle('show', !!text);
+    el.classList.toggle('urgent', !!text && urgent);
+  }
+
+  // Ligoté à une chaise : barre verticale qui monte à chaque clic et redescend toute seule.
+  // state : { progress: 0..1, left: secondes avant d'être libéré de toute façon }, ou null pour la cacher
+  setUntie(state) {
+    const key = state ? `${Math.round(state.progress * 100)}|${Math.max(0, Math.ceil(state.left))}` : '';
+    if (key === this._untie) return;
+    this._untie = key;
+    $('untie').classList.toggle('show', !!state);
+    if (!state) return;
+    const k = Math.max(0, Math.min(1, state.progress));
+    const fill = $('untie-fill');
+    fill.style.height = `${Math.round(k * 100)}%`;
+    fill.style.background = `hsl(${Math.round(k * 125)}, 75%, 48%)`; // rouge (loin) → vert (presque libre)
+    $('untie-pct').textContent = `${Math.round(k * 100)} %`;
+    $('untie-text').textContent = `Clique vite pour te détacher ! (libéré dans ${Math.max(0, Math.ceil(state.left))} s au plus tard)`;
+  }
+
+  // Petit sursaut de la barre à chaque clic
+  untieClick() {
+    const bar = $('untie-bar');
+    bar.classList.remove('kick');
+    void bar.offsetWidth; // relance l'animation
+    bar.classList.add('kick');
   }
 
   // Bave sur l'écran de Mael (Tiers temps) pendant `ms` millisecondes
@@ -206,7 +236,7 @@ export class UI {
     el._t = setTimeout(() => el.classList.remove('show'), ms);
   }
 
-  // Question de merde (Victor) : la question et ses réponses (touches 1, 2, 3…)
+  // Question de merde (Victor) : la question et ses deux réponses (touches 1 et 2)
   showQuestion(text, answers) {
     $('q-text').textContent = text;
     const list = $('q-answers');
@@ -218,7 +248,7 @@ export class UI {
       el.append(answer); // texte brut (pas de HTML)
       list.append(el);
     });
-    $('q-note').textContent = `Réponds avec les touches ${answers.map((_, i) => i + 1).join(', ')} : bonne réponse = ta vue redevient normale`;
+    $('q-note').textContent = `Réponds avec les touches ${answers.map((_, i) => i + 1).join(' ou ')} : mauvaise réponse = vue aplatie`;
     $('question').className = '';
   }
   setQuestionTimer(s) { $('q-timer').textContent = `${s} s`; }

@@ -189,6 +189,7 @@ class Glass {
     straw.position.set(0.03, 0.15, 0);
     straw.rotation.z = -0.3;
     this.group.add(this.liquid, glass, straw);
+    this.group.scale.setScalar(G.ghb.size); // verre géant, bien visible par terre
     scene.add(this.group);
   }
 

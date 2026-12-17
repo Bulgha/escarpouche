@@ -3,9 +3,9 @@
 // A - Manifestation : il lève une pancarte. Tant qu'elle est levée, il est invincible
 //     mais très lent et ne peut pas tirer. Il la baisse en réappuyant sur A,
 //     sinon elle se baisse toute seule au bout de 8 s. La recharge part quand elle est baissée.
-// E - Tiers temps : tous les adversaires sont figés 3 s (ni bouger, ni tirer : ils peuvent
-//     seulement tourner la tête), mais Mael se bave dessus : il voit tout flou pendant 3 s,
-//     avec de la bave sur son écran pendant 1,5 s.
+// E - Tiers temps : tous les adversaires sont figés 1,5 s (ni bouger, ni tirer : ils peuvent
+//     seulement tourner la tête), mais Mael se bave dessus : il voit tout flou pendant 1,5 s,
+//     avec de la bave sur son écran.
 //
 // Messages : signUp {}   signDown {}   tiersTemps {}
 // L'hôte sait qui tient une pancarte : c'est lui qui refuse les dégâts (voir combat.js).

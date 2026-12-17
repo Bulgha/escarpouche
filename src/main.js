@@ -88,7 +88,8 @@ const input = new Input(renderer.domElement);
 const player = new Player(camera, arena.colliders, CONFIG.arena.spawns.A[0]);
 
 // Commandes réduites par les capacités adverses :
-// - figé (Tiers temps de Mael) ou tiré par l'écharpe de Victor : on peut seulement tourner la tête ;
+// - figé (Tiers temps de Mael), ligoté à une chaise (Fin de séance de Hugues)
+//   ou tiré par l'écharpe de Victor : on peut seulement tourner la tête ;
 // - endormi (GHB de Gaspouille) : plus rien, les mouvements de souris sont perdus.
 const LOOK_ONLY = { isDown: () => false, consumeMouse: () => input.consumeMouse(), get invertY() { return input.invertY; } };
 const ASLEEP = { isDown: () => false, consumeMouse: () => { input.consumeMouse(); return { x: 0, y: 0 }; } };
@@ -272,8 +273,10 @@ const abilities = new Abilities({
   canAct: () => match.canAct,
 });
 match.abilities = abilities;
-combat.canShoot = () => abilities.canShoot();             // figé, endormi, pancarte levée, pipi…
+combat.canShoot = () => abilities.canShoot();             // figé, endormi, ligoté, pancarte levée, pipi…
 combat.isInvincible = (id) => abilities.isInvincible(id); // pancarte de Mael
+combat.damageDealt = (id) => abilities.gilles.damageFactor(id); // Auto-tremblement de Gilles Roux : ×2
+combat.damageTaken = (id) => abilities.hugues.damageFactor(id); // ligoté à la chaise : ×0,5
 // Tremblement de Gilles Roux : les tirs partent de travers (écart maximal, en radians)
 combat.aimSpread = () => (abilities.shaking ? THREE.MathUtils.degToRad(CONFIG.characters.gilles.tremor.spread) : 0);
 
@@ -342,18 +345,15 @@ function loop() {
     speed: Math.hypot(player.velocity.x, player.velocity.z) * (player.onGround ? 1 : 0.2),
     charge: combat.charge,
     boomerangOut: !!combat.boomerangOut,
-    visible: player.alive && match.phase !== 'pick' && !abilities.handsBusy(), // arme rangée : pancarte, pipi
-    shake: abilities.shaking, // Tremblement de Gilles Roux
+    visible: player.alive && match.phase !== 'pick' && !abilities.handsBusy(), // arme rangée : pancarte, pipi, ligoté…
+    shake: abilities.shaking, // Tremblement de Gilles Roux (ou son Auto-tremblement)
   });
-  // Effets des capacités sur l'écran : flou, vue aplatie, figé, endormi, bourré, écran cassé
+  // Effets des capacités sur l'écran : flou, vue aplatie, figé, endormi, bourré
   const blurLeft = abilities.blurUntil - performance.now() / 1000;
   setBlur(player.alive && blurLeft > 0 ? Math.ceil(7 * Math.min(1, blurLeft / 0.6)) : 0);
   setFlat(player.alive && abilities.flattened);
   const alive = player.alive;
-  ui.setStatus({
-    frozen: alive && abilities.frozen, sleep: alive && abilities.asleep,
-    drunk: alive && abilities.drunk, cracked: alive && abilities.cracked,
-  });
+  ui.setStatus({ frozen: alive && abilities.frozen, sleep: alive && abilities.asleep, drunk: alive && abilities.drunk });
 
   renderer.render(scene, camera);
 

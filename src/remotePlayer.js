@@ -43,9 +43,10 @@ export class RemotePlayer {
     setAvatarWeaponVisible(this.parts, true);
   }
 
-  // Animation de tir quand ce joueur tire (le boomerang quitte la main jusqu'à son retour)
+  // Animation de tir quand ce joueur tire (le boomerang quitte la main jusqu'à son retour).
+  // 'throw' : simple geste de lancer (écharpe de Victor, bouteille de Julien…)
   playShot(weapon) {
-    const thrown = weapon === 'boomerang' || weapon === 'pince';
+    const thrown = weapon === 'boomerang' || weapon === 'throw';
     playShot(this.parts, thrown ? 'throw' : 'shoot');
     if (weapon === 'boomerang') setTimeout(() => setAvatarWeaponVisible(this.parts, false), 250);
   }

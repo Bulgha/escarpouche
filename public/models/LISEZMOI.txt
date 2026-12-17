@@ -10,7 +10,7 @@ visage (photo pour Julien, Mael et Victor, dessin provisoire pour Gilles Roux).
 
 Objets facultatifs — dépose-les ici, le jeu les utilise à la place des formes simples :
   generateur.glb   générateur de tension de Hugues
-  pince.glb        pince de Hugues        (Pince3D.step converti en .glb, pointe vers l'avant)
+  pince.glb        pinces à ramasser de « Fin de séance » (Hugues) : Pince3D.step converti en .glb
 
 La taille des objets n'a pas d'importance : le jeu les met à la bonne échelle.
 Recharge la page après avoir ajouté un fichier.

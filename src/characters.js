@@ -13,7 +13,7 @@ export const CHARACTERS = {
     name: 'Hugues', color: 0x3b7dd8, portrait: 'assets/Hugues.jpeg',
     face: { u0: 0.434, u1: 0.563, v0: 0.735, v1: 0.94 },
     hair: 0x3a3530, skin: 0xe0a882, top: 0x2b2b2e, legs: 0x1c1c1f, shoes: 0x111111,
-    abilities: ['Générateur', 'Pince'],
+    abilities: ['Générateur', 'Fin de séance'],
   },
   arthur: {
     name: 'Arthur', color: 0xd8583b, portrait: 'assets/Arthur.jpeg',
@@ -55,7 +55,7 @@ export const CHARACTERS = {
     name: 'Gilles Roux', color: 0x16a085, portrait: 'assets/Gilles.svg',
     face: { u0: 0.2, u1: 0.8, v0: 0.31, v1: 0.89 },
     hair: 0x5b4636, skin: 0xe8b996, top: 0x6d7b8d, legs: 0x3b3f46, shoes: 0x3a2a1e,
-    abilities: ['Tremblement', 'Écran cassé'],
+    abilities: ['Tremblement', 'Auto-tremblement'],
   },
 };
 

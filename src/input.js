@@ -20,6 +20,7 @@ export class Input {
     this.mouseDX = 0;
     this.mouseDY = 0;
     this.mouseDown = false;
+    this.clicks = 0; // clics gauches depuis la dernière lecture (voir consumeClicks)
     this.locked = false;
 
     // Option "Inverser l'axe Y" : case à cocher du menu, mémorisée dans le navigateur
@@ -46,7 +47,9 @@ export class Input {
       this.mouseDX += e.movementX;
       this.mouseDY += e.movementY;
     });
-    addEventListener('mousedown', (e) => { if (this.locked && e.button === 0) this.mouseDown = true; });
+    addEventListener('mousedown', (e) => {
+      if (this.locked && e.button === 0) { this.mouseDown = true; this.clicks++; }
+    });
     addEventListener('mouseup', (e) => { if (e.button === 0) this.mouseDown = false; });
 
     document.addEventListener('pointerlockchange', () => {
@@ -68,5 +71,12 @@ export class Input {
     const d = { x: this.mouseDX, y: this.mouseDY };
     this.mouseDX = this.mouseDY = 0;
     return d;
+  }
+
+  // Nombre de clics gauches depuis la dernière lecture (même très rapides : aucun n'est perdu)
+  consumeClicks() {
+    const n = this.clicks;
+    this.clicks = 0;
+    return n;
   }
 }

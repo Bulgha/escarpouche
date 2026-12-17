@@ -1,9 +1,9 @@
 // Capacités de Victor.
 //
-// A - Question de merde : chaque adversaire reçoit une question à choix (touches 1, 2, 3)
-//     et sa vue est aplatie (l'image du jeu est écrasée en une bande au milieu de l'écran).
-//     Il peut bouger et tirer pendant ce temps. Bonne réponse : sa vue redevient normale.
-//     Mauvaise réponse, ou pas de réponse en 10 s : vue aplatie 4 s de plus.
+// A - Question de merde : chaque adversaire reçoit une question à deux réponses (touches 1 et 2).
+//     Il peut bouger et tirer pendant ce temps. Bonne réponse : rien ne se passe.
+//     Mauvaise réponse, ou pas de réponse en 10 s : sa vue est aplatie pendant 4 s
+//     (l'image du jeu est écrasée en une bande au milieu de l'écran).
 //     Les questions sont dans src/questions.js.
 // E - Coup d'écharpe : l'écharpe part droit devant (8 m, arrêtée par les murs et les meubles).
 //     Si elle attrape un adversaire, il est ramené à 1,5 m devant Victor. Aucun dégât.
@@ -33,9 +33,9 @@ export class VictorAbilities {
     this.recent = [];         // dernières questions posées, pour ne pas retomber dessus tout de suite
     this.scarves = new Map(); // id de Victor → écharpe lancée
     this.pulls = new Map();   // id du joueur attrapé → { to, time, duration } pendant qu'il est tiré
-    // Réponse avec les touches 1, 2, 3, 4 (en haut du clavier ou sur le pavé numérique)
+    // Réponse avec les touches 1 et 2 (en haut du clavier ou sur le pavé numérique)
     addEventListener('keydown', (e) => {
-      const m = /^(?:Digit|Numpad)([1-4])$/.exec(e.code);
+      const m = /^(?:Digit|Numpad)([12])$/.exec(e.code);
       if (m && !e.repeat) this.answer(Number(m[1]) - 1);
     });
   }
@@ -46,9 +46,9 @@ export class VictorAbilities {
     return true;
   }
 
-  // Vue aplatie : pendant la question, puis pendant la pénalité
+  // Vue aplatie : seulement après une mauvaise réponse (ou pas de réponse à temps)
   flattened() {
-    return (!!this.question && !this.question.done) || now() < this.flatUntil;
+    return now() < this.flatUntil;
   }
 
   applyQuestion(caster) {
@@ -78,7 +78,7 @@ export class VictorAbilities {
   }
 
   pickQuestion() {
-    // Questions bien écrites seulement : un texte et 2 à 4 réponses
+    // Questions bien écrites seulement : un texte et au moins 2 réponses (on garde les 2 premières)
     const valid = QUESTIONS.filter((q) => typeof q?.question === 'string' && Array.isArray(q.answers) && q.answers.length >= 2);
     if (!valid.length) return { text: 'Aucune question dans src/questions.js… Appuie sur 1', answers: ['1', '2'] };
     const fresh = valid.filter((q) => !this.recent.includes(q));
@@ -86,10 +86,10 @@ export class VictorAbilities {
     const q = list[Math.floor(Math.random() * list.length)];
     this.recent.push(q);
     while (this.recent.length > Math.min(5, valid.length - 1)) this.recent.shift();
-    return { text: q.question, answers: q.answers.slice(0, 4).map(String) };
+    return { text: q.question, answers: q.answers.slice(0, 2).map(String) };
   }
 
-  // Touche 1, 2, 3 ou 4 appuyée
+  // Touche 1 ou 2 appuyée
   answer(i) {
     const q = this.question;
     if (!q || q.done || i >= q.answers.length) return;
@@ -103,9 +103,9 @@ export class VictorAbilities {
     const ok = choice === q.correct;
     q.done = true;
     q.hideAt = now() + 1.8; // on laisse voir la bonne réponse un instant
-    this.flatUntil = ok ? 0 : now() + Q.penalty;
-    const text = ok ? 'Bonne réponse ! Ta vue redevient normale.'
-      : `${choice < 0 ? 'Trop tard' : 'Mauvaise réponse'} ! Vue aplatie encore ${Q.penalty} s.`;
+    if (!ok) this.flatUntil = Math.max(this.flatUntil, now() + Q.penalty);
+    const text = ok ? 'Bonne réponse ! Ta vue reste normale.'
+      : `${choice < 0 ? 'Trop tard' : 'Mauvaise réponse'} ! Vue aplatie pendant ${Q.penalty} s.`;
     this.ctx.ui.questionResult(choice, q.correct, text, ok);
     this.ctx.broadcast({ t: 'ability', a: 'answer', ok });
   }
@@ -229,7 +229,7 @@ export class VictorAbilities {
         this.scarves.get(msg.id)?.dispose();
         this.scarves.set(msg.id, new Scarf(ctx.scene, msg.id, at, new THREE.Vector3(...msg.d).normalize(), msg.len));
         sfx.play('scarf', msg.id === ctx.myId ? null : at);
-        ctx.remotes.get(msg.id)?.playShot('pince'); // geste de lancer
+        ctx.remotes.get(msg.id)?.playShot('throw'); // geste de lancer
         break;
       case 'scarfHit': {
         const s = this.scarves.get(msg.by);

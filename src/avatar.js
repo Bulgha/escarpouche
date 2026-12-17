@@ -98,7 +98,7 @@ export function setAvatarWeaponVisible(parts, v) {
   if (parts.weapon) parts.weapon.visible = v;
 }
 
-// Joue l'animation de tir : 'throw' (boomerang, pince) ou 'shoot' (lance-pierre, sarbacane)
+// Joue l'animation de tir : 'throw' (boomerang, écharpe, bouteille…) ou 'shoot' (lance-pierre, sarbacane)
 export function playShot(parts, kind) {
   const a = parts.actions?.[kind === 'throw' ? 'Lancer' : 'Tir'];
   if (!a) return;

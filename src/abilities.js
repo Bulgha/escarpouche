@@ -4,14 +4,15 @@
 // - Le joueur qui utilise une capacité la crée chez lui et prévient les autres ("ability").
 // - Les dégâts des capacités sont décidés par l'hôte, comme pour les armes.
 // - Tout ce qui est posé (générateur…) disparaît entre deux manches (reset).
-// - Hugues et Arthur sont dans ce fichier ; Gaspouille, Julien, Mael, Victor et Gilles Roux
-//   ont chacun leur fichier dans le dossier abilities/.
+// - Arthur et le Générateur de Hugues sont dans ce fichier ; Fin de séance (Hugues), Gaspouille,
+//   Julien, Mael, Victor et Gilles Roux ont chacun leur fichier dans le dossier abilities/.
 //
 // Message : ability { a, o:[x,y,z], yaw }   a = nom de la capacité
 //
 // Ce fichier tient aussi l'état du joueur local imposé par les capacités :
 // figé (Tiers temps), endormi (GHB), bourré (Jägerbomb), arme qui tremble (Tremblement),
-// écran cassé, vision floue ou aplatie, tiré par une écharpe, pancarte levée, pipi en cours…
+// ligoté à une chaise (Fin de séance), vision floue ou aplatie, tiré par une écharpe,
+// pancarte levée, pipi en cours…
 
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
@@ -19,6 +20,7 @@ import { getModel } from './models.js';
 import { sfx } from './audio.js';
 import { particles } from './effects.js';
 import { sameTeam } from './teams.js';
+import { HuguesAbilities } from './abilities/hugues.js';
 import { GaspouilleAbilities } from './abilities/gaspouille.js';
 import { JulienAbilities } from './abilities/julien.js';
 import { MaelAbilities } from './abilities/mael.js';
@@ -44,7 +46,9 @@ const ICONS = {
   wrong: { text: '❌', color: '#ff5b5b', y: 2.3 },                           // mauvaise réponse : vue aplatie
   drunk: { text: '🥴', color: '#ff8ce8', y: 2.3 },                           // bourré (Jägerbomb)
   tremor: { text: '📳', color: '#ffd23f', y: 2.3 },                          // arme qui tremble (Tremblement)
-  cracked: { text: '💥', color: '#ffffff', y: 2.3 },                         // écran cassé
+  boost: { text: '×2', color: '#ff7a3d', y: 2.3 },                           // dégâts doublés (Auto-tremblement)
+  task: { text: '🔧', color: '#ffd23f', y: 2.3 },                            // doit ramasser les pinces (Fin de séance)
+  tied: { text: '⛓️', color: '#d9dde3', y: 2.35, stops: true },              // ligoté à une chaise
 };
 
 // ---------------- Définition des capacités par personnage ----------------
@@ -57,9 +61,10 @@ export const ABILITIES = {
       use: (ctx) => ctx.placeGenerator(),
     },
     {
-      id: 'pince', name: 'Pince',
-      cooldown: H.pince.cooldown,
-      use: (ctx) => { ctx.combat.fireAbility('pince'); return true; },
+      id: 'endOfClass', name: 'Fin de séance',
+      cooldown: H.endOfClass.cooldown,       // démarre une fois l'élève désigné
+      use: (ctx) => ctx.hugues.endOfClass(),
+      state: (ctx) => ctx.hugues.hudState(), // « vise un élève » pendant le choix
     },
   ],
   arthur: [
@@ -131,9 +136,10 @@ export const ABILITIES = {
       use: (ctx) => ctx.gilles.tremor(),
     },
     {
-      id: 'crack', name: 'Écran cassé',
-      cooldown: GR.crack.cooldown,
-      use: (ctx) => ctx.gilles.crack(),
+      id: 'selfTremor', name: 'Auto-tremblement',
+      cooldown: GR.selfTremor.cooldown,
+      use: (ctx) => ctx.gilles.selfTremor(),
+      state: (ctx) => ctx.gilles.hudSelfTremor(), // « ×2 · 3 s » pendant l'effet
     },
   ],
 };
@@ -152,15 +158,15 @@ export class Abilities {
     this.blurUntil = 0;    // son propre Tiers temps : vision floue
     this.drunkUntil = 0;   // Jägerbomb de Julien : écran qui clignote, souris inversée
     this.shakeUntil = 0;   // Tremblement de Gilles : arme qui tremble, tirs de travers
-    this.crackedUntil = 0; // Écran cassé de Gilles
     this.icons = new Map(); // « ⏳ », « Zzz », « ❓ »… au-dessus des autres joueurs : clé → { id, kind, sprite, until }
-    // Personnages qui ont leur propre fichier
+    // Capacités qui ont leur propre fichier
+    this.hugues = new HuguesAbilities(this);
     this.gaspouille = new GaspouilleAbilities(this);
     this.julien = new JulienAbilities(this);
     this.mael = new MaelAbilities(this);
     this.victor = new VictorAbilities(this);
     this.gilles = new GillesAbilities(this);
-    this.modules = [this.gaspouille, this.julien, this.mael, this.victor, this.gilles];
+    this.modules = [this.hugues, this.gaspouille, this.julien, this.mael, this.victor, this.gilles];
   }
 
   get myId() { return this.net.myId; }
@@ -189,7 +195,7 @@ export class Abilities {
       if (!alive) e.dispose();
       return alive;
     });
-    for (const m of this.modules) m.update(dt);
+    for (const m of this.modules) m.update(dt, input);
     this.updateIcons();
     this.updateHud();
   }
@@ -236,12 +242,16 @@ export class Abilities {
   }
 
   // ---------- État du joueur local ----------
-  // Ne peut pas bouger : figé, endormi, ou tiré par l'écharpe de Victor
-  canMove() { const t = now(); return t >= this.frozenUntil && t >= this.asleepUntil && !this.victor.beingPulled(); }
+  // Ne peut pas bouger : figé, endormi, ligoté à une chaise, ou tiré par l'écharpe de Victor
+  canMove() {
+    const t = now();
+    return t >= this.frozenUntil && t >= this.asleepUntil && !this.victor.beingPulled() && !this.hugues.isTied(this.myId);
+  }
   canLook() { return now() >= this.asleepUntil; }                 // endormi : plus rien
   canShoot() { return this.canMove() && !this.handsBusy(); }
-  // Mains prises : pancarte levée (Mael) ou pipi en cours (Julien) → pas de tir, arme rangée
-  handsBusy() { return this.mael.signUp(this.myId) || this.julien.isPeeing(this.myId); }
+  // Mains prises → pas de tir, arme rangée : pancarte levée (Mael), pipi en cours (Julien),
+  // Hugues qui désigne un élève, ou ligoté à une chaise
+  handsBusy() { return this.mael.signUp(this.myId) || this.julien.isPeeing(this.myId) || this.hugues.handsBusy(); }
   speedFactor() { return this.mael.signUp(this.myId) ? M.sign.speedFactor : 1; }
   isInvincible(id) { return this.mael.signUp(id); }                // utilisé par l'hôte (combat.js)
   get frozen() { return now() < this.frozenUntil; }
@@ -250,7 +260,6 @@ export class Abilities {
   get flattened() { return this.victor.flattened(); } // vue aplatie (Question de merde de Victor)
   get drunk() { return now() < this.drunkUntil; }
   get shaking() { return now() < this.shakeUntil; }
-  get cracked() { return now() < this.crackedUntil; }
 
   // Coup d'écharpe : si le joueur local est attrapé, il file vers Victor (appelé avant son déplacement)
   applyPull(dt) { this.victor.updatePull(dt); }
@@ -269,7 +278,6 @@ export class Abilities {
   freeze(seconds) { this.frozenUntil = Math.max(this.frozenUntil, now() + seconds); }      // Tiers temps
   makeDrunk(seconds) { this.drunkUntil = Math.max(this.drunkUntil, now() + seconds); }     // Jägerbomb
   shake(seconds) { this.shakeUntil = Math.max(this.shakeUntil, now() + seconds); }         // Tremblement
-  crackScreen(seconds) { this.crackedUntil = Math.max(this.crackedUntil, now() + seconds); } // Écran cassé
 
   // GHB : un joueur s'endort (soi-même : écran noir ; un autre : « Zzz » au-dessus de sa tête)
   putToSleep(id, seconds) {
@@ -306,7 +314,7 @@ export class Abilities {
     this.icons.delete(key);
   }
 
-  // Un autre joueur est-il figé ou endormi ? (sert au mannequin du mode entraînement)
+  // Un autre joueur est-il figé, endormi ou ligoté ? (sert au mannequin du mode entraînement)
   isStopped(id) {
     const t = now();
     return [...this.icons.values()].some((icon) => icon.id === id && ICONS[icon.kind].stops && t < icon.until);
@@ -374,12 +382,12 @@ export class Abilities {
     }
     if (msg.a === 'airstrike') this.effects.push(new Airstrike(this.scene, msg.id, new THREE.Vector3(...msg.o)));
     if (msg.a === 'hairWall') this.effects.push(new HairWall(this.scene, new THREE.Vector3(...msg.o), msg.yaw));
-    // Gaspouille, Julien, Mael : chacun regarde si le message le concerne
+    // Fin de séance, Gaspouille, Julien, Mael, Victor, Gilles : chacun regarde si le message le concerne
     for (const m of this.modules) m.handleMessage(msg, at);
   }
 
   // Entre deux manches : on retire tout ce qui est posé, on recharge les capacités,
-  // et le joueur local n'est plus ni figé, ni endormi, ni flou, ni bourré…
+  // et le joueur local n'est plus ni figé, ni endormi, ni flou, ni bourré, ni ligoté…
   reset() {
     for (const g of this.generators.values()) g.dispose();
     this.generators.clear();
@@ -388,7 +396,7 @@ export class Abilities {
     for (const m of this.modules) m.reset();
     for (const key of [...this.icons.keys()]) this.removeIcon(key);
     this.frozenUntil = this.asleepUntil = this.blurUntil = 0;
-    this.drunkUntil = this.shakeUntil = this.crackedUntil = 0;
+    this.drunkUntil = this.shakeUntil = 0;
     this.cooldowns = [0, 0];
   }
 

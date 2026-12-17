@@ -116,11 +116,6 @@ class Sfx {
       case 'boomerang':
         this.noise(0.4, { ...o, filter: 'bandpass', freq: 300, to: 1400, q: 3, vol: 0.5, attack: 0.1 });
         break;
-      case 'pince':
-        this.tone(2600, 0.04, { ...o, type: 'square', vol: 0.12 });
-        this.tone(2400, 0.04, { ...o, type: 'square', vol: 0.12, delay: 0.09 });
-        this.tone(2600, 0.04, { ...o, type: 'square', vol: 0.12, delay: 0.18 });
-        break;
       case 'impact':
         this.noise(0.07, { ...o, freq: 700, to: 200, vol: 0.35 });
         break;
@@ -201,7 +196,17 @@ class Sfx {
         this.tone(110, 0.55, { ...o, type: 'sawtooth', vol: 0.3 });
         this.tone(117, 0.55, { ...o, type: 'square', vol: 0.12 });
         break;
-      case 'jagerbomb': // tchin, glouglou, ça pétille
+      case 'jagerThrow': // la bouteille part en tournoyant
+        this.noise(0.35, { ...o, filter: 'bandpass', freq: 450, to: 1500, q: 2.5, vol: 0.45, attack: 0.04 });
+        break;
+      case 'jagerBreak': // la bouteille éclate : verre brisé, éclaboussure
+        this.noise(0.45, { ...o, filter: 'highpass', freq: 2500, to: 6500, vol: 1.0 });
+        this.tone(2900, 0.07, { ...o, type: 'triangle', vol: 0.3 });
+        this.tone(3700, 0.06, { ...o, type: 'triangle', vol: 0.22, delay: 0.04 });
+        this.tone(2300, 0.08, { ...o, type: 'triangle', vol: 0.2, delay: 0.09 });
+        this.noise(0.35, { ...o, freq: 700, to: 150, vol: 0.7, delay: 0.02 });
+        break;
+      case 'jagerbomb': // on est bourré : tchin, glouglou, ça pétille
         this.tone(2600, 0.08, { ...o, type: 'triangle', vol: 0.25 });
         this.tone(3400, 0.06, { ...o, type: 'triangle', vol: 0.18, delay: 0.03 });
         this.tone(190, 0.1, { ...o, to: 120, vol: 0.35, delay: 0.18 });
@@ -212,10 +217,30 @@ class Sfx {
         this.noise(1.0, { ...o, freq: 140, to: 60, vol: 1.0, attack: 0.05 });
         this.tone(42, 1.0, { ...o, type: 'sawtooth', vol: 0.3, attack: 0.05 });
         break;
-      case 'crack': // verre qui se fissure
-        this.tone(1900, 0.05, { ...o, type: 'square', vol: 0.15 });
-        this.noise(0.35, { ...o, filter: 'highpass', freq: 3000, to: 7000, vol: 0.6 });
-        this.noise(0.15, { ...o, filter: 'bandpass', freq: 1200, vol: 0.4, delay: 0.03 });
+      case 'selfTremor': // Gilles se met à trembler… de plus en plus fort
+        this.noise(0.9, { ...o, freq: 160, to: 70, vol: 0.9, attack: 0.05 });
+        this.tone(55, 0.9, { ...o, type: 'sawtooth', to: 110, vol: 0.3, attack: 0.05 });
+        break;
+      case 'bell': // Fin de séance : la sonnerie de fin de cours
+        for (let i = 0; i < 9; i++) {
+          this.tone(1250, 0.09, { ...o, type: 'square', vol: 0.12, delay: i * 0.1 });
+          this.tone(1870, 0.08, { ...o, type: 'triangle', vol: 0.08, delay: i * 0.1 + 0.02 });
+        }
+        break;
+      case 'plier': // une pince ramassée : petit cliquetis métallique
+        this.tone(3200, 0.05, { ...o, type: 'triangle', vol: 0.25 });
+        this.tone(4100, 0.09, { ...o, type: 'triangle', vol: 0.2, delay: 0.05 });
+        break;
+      case 'tied': // ligoté : la corde se serre
+        this.noise(0.35, { ...o, filter: 'bandpass', freq: 500, to: 180, q: 2, vol: 0.6, attack: 0.03 });
+        this.tone(140, 0.2, { ...o, type: 'square', to: 60, vol: 0.2, delay: 0.25 });
+        break;
+      case 'untie': // on tire sur la corde (à chaque clic)
+        this.noise(0.07, { filter: 'bandpass', freq: 900 + Math.random() * 500, q: 2, vol: 0.35 });
+        break;
+      case 'untied': // libéré
+        this.tone(520, 0.1, { ...o, type: 'triangle', vol: 0.25 });
+        this.tone(780, 0.18, { ...o, type: 'triangle', vol: 0.25, delay: 0.08 });
         break;
       case 'scarf': // l'écharpe fouette l'air
         this.noise(0.22, { ...o, filter: 'bandpass', freq: 600, to: 2400, q: 2, vol: 0.5, attack: 0.02 });

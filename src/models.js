@@ -3,8 +3,8 @@
 // - Personnages (hugues, arthur, gaspouille) : modèles animés, fabriqués par blender/animer.ps1
 //   à partir des modèles d'origine (squelette + animations Repos, Marche, Tir, Lancer).
 // - Julien, Mael, Victor et Gilles Roux n'ont pas (encore) de modèle : forme simple avec leur visage.
-// - Objets facultatifs (générateur, pince) : s'ils sont absents, la forme simple
-//   dessinée par le code est gardée.
+// - Objets facultatifs (générateur, pince à ramasser de « Fin de séance ») : s'ils sont absents,
+//   la forme simple dessinée par le code est gardée.
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';

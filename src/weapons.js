@@ -4,7 +4,6 @@
 
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
-import { getModel } from './models.js';
 
 export const WEAPON_LIST = ['slingshot', 'blowgun', 'boomerang'];
 
@@ -14,14 +13,8 @@ export const WEAPON_NAMES = {
   boomerang: 'Boomerang',
 };
 
-// Réglages d'un projectile : une arme, ou une capacité qui se lance (la Pince de Hugues)
-function projDef(type) {
-  return CONFIG.weapons[type] ?? (type === 'pince' ? CONFIG.characters.hugues.pince : null);
-}
-
 // ---------- Apparence des projectiles (low-poly) ----------
 function makeMesh(weapon) {
-  if (weapon === 'pince') return makePince();
   if (weapon === 'slingshot') {
     return new THREE.Mesh(new THREE.IcosahedronGeometry(0.12, 0),
       new THREE.MeshStandardMaterial({ color: 0x8a8580, flatShading: true }));
@@ -48,43 +41,18 @@ function makeMesh(weapon) {
   return group;
 }
 
-// Pince brucelles : deux branches métalliques fines qui pivotent à l'arrière
-// (forme simple : le fichier Pince3D.step ne se charge pas dans le navigateur)
-function makePince() {
-  const model = getModel('pince', 1.0); // modèle .glb fourni ? (1 m de long)
-  if (model) { model.userData.blades = []; return model; }
-  const group = new THREE.Group();
-  const m = new THREE.MeshStandardMaterial({ color: 0xc9ccd1, metalness: 0.8, roughness: 0.3, flatShading: true });
-  group.userData.blades = [];
-  for (const s of [1, -1]) {
-    const pivot = new THREE.Group();
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.9), m);
-    blade.position.z = 0.45;            // la branche part du pivot vers l'avant
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.15, 4).rotateX(Math.PI / 2), m);
-    tip.position.z = 0.97;
-    pivot.add(blade, tip);
-    pivot.userData.side = s;
-    group.userData.blades.push(pivot);
-    group.add(pivot);
-  }
-  group.position.z = -0.45;
-  const wrapper = new THREE.Group(); // centre l'objet sur la position du projectile
-  wrapper.add(group);
-  wrapper.userData.blades = group.userData.blades;
-  return wrapper;
-}
-
 // ---------- Projectile ----------
 export class Projectile {
   // opts : { pid, owner, weapon, origin:Vector3, dir:Vector3, charge }
   constructor(scene, opts) {
-    const W = projDef(opts.weapon);
-    this.range = W.range ?? Infinity; // distance max (la pince s'arrête à 5 m)
+    const W = CONFIG.weapons[opts.weapon];
+    this.range = W.range ?? Infinity; // distance max (le boomerang, lui, fait demi-tour)
     this.scene = scene;
     this.pid = opts.pid;
     this.owner = opts.owner;
     this.weapon = opts.weapon;
     this.charge = opts.charge ?? 1;
+    this.boost = 1; // multiplicateur de dégâts (Auto-tremblement de Gilles Roux : ×2)
     this.radius = W.radius;
     this.gravity = W.gravity ?? 0;
     this.pos = opts.origin.clone();
@@ -112,9 +80,9 @@ export class Projectile {
 
   // Dégâts infligés (calculés par l'hôte)
   get damage() {
-    const W = projDef(this.weapon);
-    if (this.weapon === 'slingshot') return Math.round(W.minDamage + (W.maxDamage - W.minDamage) * this.charge);
-    return W.damage;
+    const W = CONFIG.weapons[this.weapon];
+    const base = this.weapon === 'slingshot' ? Math.round(W.minDamage + (W.maxDamage - W.minDamage) * this.charge) : W.damage;
+    return base * this.boost;
   }
 
   // ownerPos : position actuelle du lanceur (pour le retour du boomerang)
@@ -143,12 +111,6 @@ export class Projectile {
       if (this.travelled > this.range) { this.dead = true; return; }
     }
 
-    if (this.weapon === 'pince') {
-      // La pince s'ouvre et se referme en avançant
-      const open = 0.05 + 0.3 * Math.abs(Math.sin(this.age * 14));
-      for (const b of this.mesh.userData.blades) b.rotation.y = b.userData.side * open;
-    }
-
     this.prev.copy(this.pos);
     this.pos.addScaledVector(this.vel, dt);
     this.mesh.position.copy(this.pos);
@@ -165,8 +127,8 @@ export class Projectile {
   }
 
   hitsWorld(colliders) {
-    // Boomerang et pince : grand rayon contre les joueurs, petit contre le décor (sinon ils accrochent tout)
-    const r = this.weapon === 'boomerang' || this.weapon === 'pince' ? 0.1 : this.radius;
+    // Boomerang : grand rayon contre les joueurs, petit contre le décor (sinon il accroche tout)
+    const r = this.weapon === 'boomerang' ? 0.1 : this.radius;
     if (this.pos.y - r < 0 || this.pos.y + r > CONFIG.arena.wallHeight) return true;
     const closest = new THREE.Vector3();
     for (const c of colliders) {

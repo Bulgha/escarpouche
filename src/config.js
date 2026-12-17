@@ -71,11 +71,18 @@ export const CONFIG = {
         beamWidth: 2.2,          // largeur de la zone touchée
         beamHeight: 2.4,
       },
-      pince: {
-        damage: 30, range: 5, cooldown: 8,
-        speed: 11,               // la pince avance à 11 m/s
-        radius: 0.4,
-        gravity: 0,
+      endOfClass: {              // Fin de séance
+        cooldown: 25,
+        chooseTime: 5,           // secondes pour viser un élève et cliquer (sinon, annulé sans recharge)
+        pliers: 3,               // pinces à ramasser par terre…
+        collectTime: 10,         // …en moins de 10 s, sinon ligoté à une chaise
+        minDistance: 3,          // les pinces apparaissent entre 3 et 7 m de l'élève désigné
+        maxDistance: 7,
+        pickRadius: 0.9,         // il suffit de passer à 0,9 m d'une pince pour la ramasser
+        clicks: 20,              // ligoté : environ 20 clics rapides pour se détacher…
+        untieDecay: 0.12,        // …la barre redescend de 12 % par seconde quand on ne clique pas…
+        maxTied: 8,              // …et on est détaché au bout de 8 s quoi qu'il arrive
+        damageTaken: 0.5,        // ligoté : 2 fois moins de dégâts reçus
       },
     },
     arthur: {
@@ -103,6 +110,7 @@ export const CONFIG = {
         cooldown: 10,
         sleep: 2,              // l'adversaire qui marche sur le verre dort 2 s
         radius: 0.6,           // il suffit de passer à 0,6 m du verre
+        size: 2.5,             // taille du verre : 2,5 fois un vrai verre (bien visible)
         maxActive: 2,          // verres posés en même temps (le plus ancien disparaît)
         placeDistance: 0.8,    // posé juste devant Gaspouille
       },
@@ -119,15 +127,19 @@ export const CONFIG = {
     },
     julien: {
       pee: {
-        duration: 6,
+        duration: 5,
         cooldown: 15,          // compté à partir du début du pipi
-        damagePerTick: 4,
-        tickInterval: 0.25,    // 16 dégâts par seconde au maximum
+        damagePerTick: 8,
+        tickInterval: 0.25,    // 32 dégâts par seconde au maximum
+        drops: 220,            // gouttes par seconde (le débit du jet)
         speed: 8,              // vitesse du jet (m/s) : environ 5 m de portée
         width: 0.25,           // épaisseur du jet pour toucher
       },
       jagerbomb: {
         duration: 3,           // adversaires bourrés 3 s : écran qui clignote, souris inversée
+        radius: 4,             // zone autour de la bouteille éclatée (m)
+        throwSpeed: 13,        // vitesse de la bouteille lancée (m/s)
+        gravity: 14,           // elle retombe en cloche
         cooldown: 20,
       },
     },
@@ -138,17 +150,17 @@ export const CONFIG = {
         speedFactor: 0.25,     // très lent : 25 % de la vitesse normale
       },
       tiersTemps: {
-        freeze: 3,             // adversaires figés 3 s (ni bouger, ni tirer)…
-        blur: 3,               // …et Mael voit flou pendant 3 s…
+        freeze: 1.5,           // adversaires figés 1,5 s (ni bouger, ni tirer)…
+        blur: 1.5,             // …et Mael voit flou pendant 1,5 s…
         drool: 1.5,            // …avec de la bave sur son écran pendant 1,5 s
-        cooldown: 20,
+        cooldown: 15,
       },
     },
     victor: {
       question: {
         cooldown: 20,
         answerTime: 10,        // secondes pour répondre (les questions sont dans src/questions.js)
-        penalty: 4,            // mauvaise réponse ou trop tard : vue aplatie 4 s de plus
+        penalty: 4,            // mauvaise réponse ou trop tard : vue aplatie pendant 4 s
         flatten: 0.25,         // vue aplatie : l'image ne fait plus que 25 % de la hauteur de l'écran
       },
       scarf: {
@@ -163,12 +175,13 @@ export const CONFIG = {
     },
     gilles: {
       tremor: {
-        duration: 5,           // les armes des adversaires tremblent 5 s…
+        duration: 3,           // les armes des adversaires tremblent 3 s…
         spread: 5,             // …et leurs tirs partent jusqu'à 5 degrés de travers
         cooldown: 20,
       },
-      crack: {
-        duration: 5,           // écran cassé chez les adversaires pendant 5 s
+      selfTremor: {
+        duration: 3,           // Auto-tremblement : l'arme de Gilles tremble 3 s (mêmes tirs de travers)…
+        damage: 2,             // …mais ses tirs font 2 fois plus de dégâts
         cooldown: 20,
       },
     },
