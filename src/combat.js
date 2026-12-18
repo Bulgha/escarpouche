@@ -28,6 +28,7 @@ import { sfx } from './audio.js';
 import { particles } from './effects.js';
 import { CHARACTERS } from './characters.js';
 import { sameTeam, teams } from './teams.js';
+import { nameOf } from './names.js';
 
 // Main qui tient l'arme à la 1re personne, vue depuis la caméra (départ du câble coaxial)
 const HAND_OFFSET = new THREE.Vector3(0.27, -0.22, -0.62);
@@ -276,7 +277,7 @@ export class Combat {
   checkHits(p) {
     if (p.harmless) return; // câble qui revient dans la main
     for (const id of this.allPlayerIds()) {
-      // On ne se touche pas soi-même, ni ses coéquipiers (2c2 : pas de tir allié)
+      // On ne se touche pas soi-même, ni ses coéquipiers (2c2, 3c3 : pas de tir allié)
       if (sameTeam(id, p.owner) || p.hitTargets.has(id) || this.alive.get(id) === false) continue;
       const pos = this.positionOf(id);
       if (!pos || !p.hitsPlayer(pos)) continue;
@@ -377,17 +378,20 @@ export class Combat {
         if (msg.victim === this.myId) {
           this.player.alive = false;
           this.player.health = 0;
-          // 2c2 : si un coéquipier est encore debout, on le regarde jusqu'à la fin de la manche
+          // 2c2, 3c3 : si un coéquipier est encore debout, on le regarde jusqu'à la fin de la manche
           const mates = [...teams.keys()].filter((id) => id !== this.myId && sameTeam(id, this.myId) && this.alive.get(id) !== false);
           this.ui.showDeath(true, mates.length ? 'Tu regardes ton coéquipier…' : 'Fin de la manche…');
         } else {
           this.remotes.get(msg.victim)?.setAlive(false);
         }
+        // Avec les noms choisis dans le menu (voir names.js)
+        const killer = msg.killer && msg.killer !== msg.victim ? nameOf(msg.killer) : null;
+        const victim = nameOf(msg.victim);
         this.ui.killMessage(
-          msg.killer === this.myId ? 'Élimination !'
-            : msg.victim === this.myId ? 'Éliminé'
-              : sameTeam(msg.victim, this.myId) ? 'Coéquipier éliminé'
-                : sameTeam(msg.killer, this.myId) ? 'Ton coéquipier a éliminé un adversaire' : '');
+          msg.victim === this.myId ? (killer ? `Éliminé par ${killer}` : 'Éliminé')
+            : msg.killer === this.myId ? `Tu as éliminé ${victim} !`
+              : sameTeam(msg.victim, this.myId) ? `Coéquipier éliminé : ${victim}`
+                : killer && sameTeam(msg.killer, this.myId) ? `${killer} a éliminé ${victim}` : '');
         break;
     }
   }

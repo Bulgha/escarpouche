@@ -2,11 +2,11 @@
 //
 // Organisation "en étoile" : l'HÔTE est au centre, chaque invité est connecté à lui.
 // - En 1c1 : un seul invité.
-// - En 2c2 : trois invités ; l'hôte relaie les messages entre eux.
+// - En 2c2 : trois invités, en 3c3 : cinq ; l'hôte relaie les messages entre eux.
 // L'hôte fait autorité (vie, dégâts, score, équipes).
 //
 // Messages échangés (objets JSON avec un champ "t" = type) :
-//   welcome { id, slot, mode }  hôte → invité : ton identifiant et le mode ('1v1' ou '2v2')
+//   welcome { id, slot, mode }  hôte → invité : ton identifiant et le mode ('1v1', '2v2' ou '3v3')
 //   state   { id, p:[x,y,z], yaw, pitch }  position d'un joueur (20 fois par seconde)
 //   leave   { id }           un joueur est parti
 
@@ -28,6 +28,7 @@ export class Network {
     this.isHost = false;
     this.myId = null;          // identifiant de joueur dans la partie ("p0", "p1"…)
     this.conns = new Map();    // côté hôte : id joueur → connexion ; côté invité : 'host' → connexion
+    this.joining = new Set();  // côté hôte : invités acceptés, dont la connexion n'est pas encore ouverte
     this.nextSlot = 1;
     // Fonctions à brancher depuis main.js
     this.onWelcome = () => {};
@@ -56,13 +57,20 @@ export class Network {
   }
 
   acceptGuest(conn) {
-    if (this.conns.size >= this.maxPlayers - 1) {
+    // Partie pleine (en comptant ceux qui sont en train d'arriver, s'ils rejoignent en même temps) :
+    // on le dit à l'invité, puis on coupe
+    if (this.conns.size + this.joining.size >= this.maxPlayers - 1) {
       conn.on('open', () => { conn.send({ t: 'full' }); setTimeout(() => conn.close(), 500); });
       return;
     }
     const slot = this.nextSlot++;
     const id = 'p' + slot;
+    this.joining.add(conn);
+    // Connexion qui n'aboutit pas en 10 s : on libère sa place
+    const giveUp = setTimeout(() => { if (this.joining.delete(conn)) conn.close(); }, 10000);
     conn.on('open', () => {
+      clearTimeout(giveUp);
+      this.joining.delete(conn);
       this.conns.set(id, conn);
       conn.send({ t: 'welcome', id, slot, mode: this.mode });
       this.onStatus('connected', id);
@@ -73,6 +81,8 @@ export class Network {
       this.relay(msg, id);
     });
     conn.on('close', () => {
+      this.joining.delete(conn);
+      if (!this.conns.has(id)) return; // jamais arrivé dans la partie : rien à annoncer
       this.conns.delete(id);
       this.onMessage({ t: 'leave', id });
       this.relay({ t: 'leave', id }, id);
@@ -92,12 +102,13 @@ export class Network {
         this.conns.set('host', conn);
         this.onStatus('connected');
       });
+      let refused = false; // partie pleine : l'hôte coupe ensuite la connexion, ce n'est pas un départ
       conn.on('data', (msg) => {
         if (msg.t === 'welcome') { this.myId = msg.id; this.mode = msg.mode ?? '1v1'; this.onWelcome(msg); return; }
-        if (msg.t === 'full') { this.onStatus('error', 'partie pleine'); return; }
+        if (msg.t === 'full') { refused = true; this.onStatus('error', 'partie pleine'); return; }
         this.onMessage(msg);
       });
-      conn.on('close', () => this.onStatus('opponent-left'));
+      conn.on('close', () => { if (!refused) this.onStatus('opponent-left'); });
     });
     this.peer.on('error', (e) => this.onStatus('error', e.type === 'peer-unavailable' ? 'introuvable' : e.type));
   }
@@ -108,7 +119,7 @@ export class Network {
     for (const conn of this.conns.values()) if (conn.open) conn.send(msg);
   }
 
-  // Côté hôte : renvoie le message d'un invité aux autres invités (utile en 2v2)
+  // Côté hôte : renvoie le message d'un invité aux autres invités (utile en 2c2 et 3c3)
   relay(msg, fromId) {
     for (const [id, conn] of this.conns) if (id !== fromId && conn.open) conn.send(msg);
   }

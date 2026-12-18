@@ -19,6 +19,7 @@
 
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { room } from '../map.js';
 import { sfx } from '../audio.js';
 import { particles } from '../effects.js';
 import { getModel } from '../models.js';
@@ -252,7 +253,7 @@ export class HuguesAbilities {
 // ---------------- Où poser les pinces ----------------
 // Autour de l'élève (entre 3 et 7 m), bien réparties, dans la salle et pas dans un meuble
 function placePliers(feet, colliders) {
-  const { width: W, length: L } = CONFIG.arena;
+  const { width: W, length: L } = room; // la salle en cours
   const free = (x, z, taken) => {
     if (Math.abs(x) > W / 2 - 0.7 || Math.abs(z) > L / 2 - 0.7) return false;
     const box = new THREE.Box3(new THREE.Vector3(x - 0.4, 0, z - 0.4), new THREE.Vector3(x + 0.4, 0.6, z + 0.4));

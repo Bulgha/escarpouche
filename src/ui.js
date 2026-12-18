@@ -3,8 +3,11 @@
 import { CHARACTERS } from './characters.js';
 import { WEAPON_LIST, WEAPON_NAMES } from './weapons.js';
 import { TEAM_INFO } from './teams.js';
+import { nameOf, cleanName, loadMyName, saveMyName } from './names.js';
 
 const $ = (id) => document.getElementById(id);
+// Texte choisi par un joueur (son nom) placé dans du HTML : affiché tel quel, jamais interprété
+const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const WEAPON_DESC = {
   slingshot: 'Maintenir pour charger · 25 à 80',
@@ -15,17 +18,27 @@ const WEAPON_DESC = {
 };
 
 export class UI {
-  constructor({ onHost, onJoin, onSolo, onPlay, onChoose, onRematch, onTeam, onStart, onQuit }) {
+  constructor({ onHost, onJoin, onSolo, onPlay, onChoose, onRematch, onTeam, onStart, onQuit, onRename, onTrain }) {
     this.menu = $('menu');
     this.locked = false;
     this.paused = false; // Échap pendant une manche
     this.phase = 'waiting';
     this.fx = {};        // effets affichés à l'écran (figé, endormi, bourré)
+    this.unlockedAt = -Infinity; // dernier moment où la souris a été libérée (secondes × 1000)
+
+    // « Ton nom » : gardé par le navigateur à chaque lettre, envoyé aux autres une fois fini
+    // (Entrée, ou clic ailleurs)
+    const nameBox = $('name-input');
+    nameBox.value = loadMyName();
+    nameBox.addEventListener('input', () => saveMyName(cleanName(nameBox.value)));
+    nameBox.addEventListener('change', () => { nameBox.value = cleanName(nameBox.value); onRename(nameBox.value); });
+    nameBox.addEventListener('keydown', (e) => { if (e.key === 'Enter') nameBox.blur(); });
 
     // "Créer une partie" affiche le choix du mode, puis on crée la partie
-    $('btn-host').onclick = () => $('mode-choice').classList.toggle('hidden');
+    $('btn-host').onclick = () => { $('mode-choice').classList.toggle('hidden'); $('solo-choice').classList.add('hidden'); };
     $('btn-1v1').onclick = () => onHost('1v1');
     $('btn-2v2').onclick = () => onHost('2v2');
+    $('btn-3v3').onclick = () => onHost('3v3'); // dans la grande salle
     $('btn-start').onclick = onStart;
     this.onTeam = onTeam;
     $('btn-join').onclick = () => {
@@ -34,15 +47,28 @@ export class UI {
       onJoin(code);
     };
     $('code-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btn-join').click(); });
-    $('btn-solo').onclick = onSolo;
+    // "Entraînement solo" affiche le choix de la salle
+    $('btn-solo').onclick = () => { $('solo-choice').classList.toggle('hidden'); $('mode-choice').classList.add('hidden'); };
+    $('btn-solo-small').onclick = () => onSolo('arena');
+    $('btn-solo-big').onclick = () => onSolo('bigArena');
     $('btn-play').onclick = onPlay;
+    $('btn-train').onclick = onTrain;     // entraînement : le choix n'a pas de compte à rebours
     $('btn-rematch').onclick = onRematch; // fin de partie : seul l'hôte a ce bouton
     // « Retour au menu » (entraînement : menu pause ; fin de partie) : on demande d'abord confirmation
     $('btn-quit').onclick = () => this.confirmQuit();
     $('btn-leave').onclick = () => this.confirmQuit();
     $('btn-quit-yes').onclick = onQuit;
-    $('btn-quit-no').onclick = () => this.closeConfirmQuit();
-    addEventListener('keydown', (e) => { if (e.key === 'Escape') this.closeConfirmQuit(); });
+    // « Non, rester » : si la question est venue d'Échap en pleine manche, on reprend le jeu directement
+    $('btn-quit-no').onclick = () => {
+      this.closeConfirmQuit();
+      if (this.resumeOnStay && this.inRound) onPlay();
+    };
+    addEventListener('keydown', (e) => {
+      // La touche Échap qui vient de libérer la souris est déjà traitée (voir main.js : onLockChange)
+      if (e.key !== 'Escape' || this.locked || performance.now() - this.unlockedAt < 300) return;
+      if (!$('confirm-quit').classList.contains('hidden')) this.closeConfirmQuit();
+      else if (this.solo) this.confirmQuit(this.inRound); // entraînement : Échap propose de retourner au menu
+    });
 
     // Cartes de l'écran de choix
     for (const [key, ch] of Object.entries(CHARACTERS)) {
@@ -70,13 +96,19 @@ export class UI {
   }
 
   setLobbyMessage(html) { $('lobby-msg').innerHTML = html; }
+  get myName() { return cleanName($('name-input').value); } // vide : « Joueur N »
   setNetStatus(text) { $('netstatus').textContent = text; }
   error(text) { $('error').textContent = text; }
 
   // Le menu s'affiche dans le salon, et en pause (Échap) pendant une manche.
   // En début de manche, si le navigateur n'a pas pu reprendre la souris tout seul,
   // on affiche seulement "Clique pour viser" (un clic n'importe où suffit).
-  setLocked(locked) { this.locked = locked; if (locked) this.paused = false; this.refresh(); }
+  setLocked(locked) {
+    this.locked = locked;
+    if (locked) this.paused = false;
+    else this.unlockedAt = performance.now();
+    this.refresh();
+  }
   setPaused(paused) { this.paused = paused; this.refresh(); }
   setPhaseVisible(phase) { this.phase = phase; if (phase !== 'play' && phase !== 'roundEnd') this.paused = false; this.refresh(); }
   get inRound() { return this.phase === 'play' || this.phase === 'roundEnd'; }
@@ -91,21 +123,24 @@ export class UI {
 
   setSolo(solo) { this.solo = solo; this.refresh(); }
 
-  // Fenêtre « Êtes-vous sûr de vouloir retourner au menu ? » (« Non, rester » est choisi par défaut)
-  confirmQuit() {
+  // Fenêtre « Êtes-vous sûr de vouloir retourner au menu ? » (« Non, rester » est choisi par défaut).
+  // resumeOnStay : « Non, rester » relance aussi le jeu (question posée par Échap en pleine manche)
+  confirmQuit(resumeOnStay = false) {
+    this.resumeOnStay = resumeOnStay;
     $('confirm-quit').classList.remove('hidden');
     $('btn-quit-no').focus();
   }
   closeConfirmQuit() { $('confirm-quit').classList.add('hidden'); }
 
-  // Salon : mode 1c1 (rien à choisir) ou 2c2 (deux équipes de deux, au choix)
-  showTeams({ mode, teams, myId, isHost, canStart }) {
+  // Salon : 1c1 (rien à choisir), 2c2 ou 3c3 (deux équipes de `size` joueurs, au choix)
+  showTeams({ size, teams, myId, isHost, canStart }) {
+    const teamMode = size > 1;
     const box = $('teams');
-    box.classList.toggle('hidden', mode !== '2v2');
-    $('btn-start').classList.toggle('hidden', mode !== '2v2' || !isHost);
+    box.classList.toggle('hidden', !teamMode);
+    $('btn-start').classList.toggle('hidden', !teamMode || !isHost);
     $('btn-start').disabled = !canStart;
-    if (mode !== '2v2') return;
-    const label = (id) => `Joueur ${parseInt(id.slice(1)) + 1}${id === 'p0' ? ' (hôte)' : ''}${id === myId ? ' — toi' : ''}`;
+    if (!teamMode) return;
+    const label = (id) => `${escapeHtml(nameOf(id))}${id === 'p0' ? ' (hôte)' : ''}${id === myId ? ' — toi' : ''}`;
     const ids = Object.keys(teams).sort((a, b) => parseInt(a.slice(1)) - parseInt(b.slice(1)));
     box.innerHTML = '';
     for (const team of ['A', 'B']) {
@@ -117,7 +152,7 @@ export class UI {
       col.innerHTML = `<h4>${info.name}</h4><ul>${members.map((id) => `<li class="${id === myId ? 'me' : ''}">${label(id)}</li>`).join('')}</ul>`;
       const btn = document.createElement('button');
       btn.textContent = teams[myId] === team ? 'Tu es ici' : 'Rejoindre';
-      btn.disabled = teams[myId] === team || members.length >= 2;
+      btn.disabled = teams[myId] === team || members.length >= size;
       btn.onclick = () => this.onTeam(team);
       col.append(btn);
       box.append(col);
@@ -125,15 +160,21 @@ export class UI {
     const waiting = ids.filter((id) => !teams[id]);
     const total = ids.length;
     this.setLobbyMessage(`${this._code ? `Code de la partie :<br><b>${this._code}</b><br>` : ''}` +
-      `Joueurs : ${total} / 4${waiting.length ? ` · sans équipe : ${waiting.map(label).join(', ')}` : ''}<br>` +
+      `Joueurs : ${total} / ${size * 2}${waiting.length ? ` · sans équipe : ${waiting.map(label).join(', ')}` : ''}<br>` +
       (canStart ? (isHost ? 'Tout le monde est prêt !' : 'En attente du lancement par l\'hôte…')
-        : 'Il faut deux joueurs dans chaque équipe.'));
+        : `Il faut ${size === 3 ? 'trois' : 'deux'} joueurs dans chaque équipe.`));
   }
   setCode(code) { this._code = code; }
 
   // ---------- Écran de choix ----------
-  showPick(round, pick) {
+  // training : entraînement, pas de compte à rebours mais le bouton « Lancer l'entraînement »
+  showPick(round, pick, training = false) {
     $('pick-title').textContent = `Manche ${round}`;
+    $('pick-timer').classList.toggle('hidden', training);
+    $('btn-train').classList.toggle('hidden', !training);
+    $('pick-note').textContent = training
+      ? 'Prends le temps de lire les capacités, puis lance l\'entraînement. Échap : retour au menu.'
+      : 'Ton choix est validé à la fin du compte à rebours. Sans choix, tu gardes ton personnage et ton arme précédents.';
     this.setPickSelection(pick);
     $('pick').classList.remove('hidden');
   }
@@ -310,6 +351,7 @@ export class UI {
     $('death-text').textContent = text;
     this.refresh();
   }
+  setDeathText(text) { $('death-text').textContent = text; } // « Tu regardes Léa… »
 
   // list : [{ key:'A', name, state, ready }]
   setAbilities(list) {

@@ -1,20 +1,26 @@
 // Déroulement d'une partie : salon → choix → manche → fin de manche → choix → … → victoire.
 //
 // C'est l'HÔTE qui fait avancer les phases et les annonce à tous :
-//   phase { phase, dur, round, wins, picks, teams, mode, winner, stats }
+//   phase { phase, dur, round, wins, picks, teams, names, mode, winner, stats }
 //     phase  : 'waiting' (salon) | 'pick' (choix 5 s) | 'play' | 'roundEnd' | 'victory'
 //     dur    : durée de la phase en secondes (chacun lance son propre compte à rebours)
 //     wins   : { A: n, B: n } manches gagnées par chaque équipe (le score en haut de l'écran)
 //     picks  : { id: { character, weapon } } choix de chaque joueur (appliqués au début de 'play')
+//     names  : { id: nom } noms choisis par les joueurs (voir names.js)
 //     winner : équipe gagnante de la manche / de la partie ('A' ou 'B')
 //     stats  : fin de partie seulement : { id: { damage, kills, deaths } } pour le tableau
-//   lobby { mode, teams }            composition des équipes dans le salon
+//   lobby { mode, teams, names }     composition des équipes dans le salon
 // Les invités envoient :
 //   pick    { character, weapon }    leur choix
-//   team    { team }                 l'équipe qu'ils veulent rejoindre (2c2)
+//   team    { team }                 l'équipe qu'ils veulent rejoindre (2c2, 3c3)
+// Tout le monde envoie :
+//   name    { name }                 son nom, en arrivant et quand il en change (l'hôte le relaie)
 //
-// Règles : en 1c1 la manche s'arrête à la première élimination ; en 2c2 quand toute une
-// équipe est éliminée (pas de tir allié). Chaque manche gagnée rapporte 1 point à l'équipe ;
+// Entraînement : l'écran de choix n'a pas de compte à rebours, le joueur lance la manche
+// avec le bouton « Lancer l'entraînement ».
+//
+// Règles : en 1c1 la manche s'arrête à la première élimination ; en 2c2 et en 3c3 quand toute
+// une équipe est éliminée (pas de tir allié). Chaque manche gagnée rapporte 1 point à l'équipe ;
 // la première à 10 manches gagnées remporte la partie. Le jeu ne relance pas tout seul :
 // le tableau de fin de partie reste affiché jusqu'à ce que l'hôte clique sur « Rejouer ».
 
@@ -22,6 +28,7 @@ import { CONFIG } from './config.js';
 import { CHARACTERS, DEFAULT_CHARACTER } from './characters.js';
 import { sfx } from './audio.js';
 import { teams, teamOf, sameTeam, membersOf, setTeams, TEAM_INFO } from './teams.js';
+import { names, nameOf, setNames, cleanName } from './names.js';
 
 const DEFAULT_PICK = { character: DEFAULT_CHARACTER, weapon: 'slingshot' };
 
@@ -45,6 +52,10 @@ export class Match {
   get timeLeft() { return Math.max(0, this.deadline - performance.now() / 1000); }
   get myTeam() { return teamOf(this.myId); }
   get otherTeam() { return this.myTeam === 'B' ? 'A' : 'B'; }
+  // Joueurs par équipe : 1 en 1c1, 2 en 2c2, 3 en 3c3
+  get teamSize() { return (CONFIG.match.players[this.mode] ?? 2) / 2; }
+  // 2c2, 3c3 : chacun choisit son équipe dans le salon, l'hôte lance la partie
+  get teamMode() { return this.teamSize > 1; }
 
   // ================= Côté hôte =================
 
@@ -52,44 +63,46 @@ export class Match {
   setMode(mode) {
     this.mode = mode;
     teams.clear();
-    teams.set(this.myId, mode === '1v1' ? 'A' : null);
+    teams.set(this.myId, this.teamMode ? null : 'A');
+    names.clear();
+    this.keepMyName();
   }
 
   // Un invité vient d'arriver
   playerJoined(id) {
     if (!this.isAuthority()) return;
-    teams.set(id, this.mode === '1v1' ? (membersOf('A').length ? 'B' : 'A') : null);
+    teams.set(id, this.teamMode ? null : (membersOf('A').length ? 'B' : 'A'));
     this.broadcastLobby();
     this.tryStart();
   }
 
-  // Un joueur veut rejoindre une équipe (2c2, dans le salon)
+  // Un joueur veut rejoindre une équipe (2c2, 3c3 : dans le salon)
   assignTeam(id, team) {
-    if (!this.isAuthority() || this.mode !== '2v2' || this.phase !== 'waiting') return;
-    if (!TEAM_INFO[team] || teamOf(id) === team || membersOf(team).length >= 2) return;
+    if (!this.isAuthority() || !this.teamMode || this.phase !== 'waiting') return;
+    if (!TEAM_INFO[team] || teamOf(id) === team || membersOf(team).length >= this.teamSize) return;
     teams.set(id, team);
     this.broadcastLobby();
   }
 
-  // 2c2 : on peut lancer quand il y a deux joueurs dans chaque équipe
+  // 2c2, 3c3 : on peut lancer quand les deux équipes sont complètes (2 ou 3 joueurs chacune)
   get canStart() {
-    return this.mode === '2v2' && membersOf('A').length === 2 && membersOf('B').length === 2;
+    return this.teamMode && membersOf('A').length === this.teamSize && membersOf('B').length === this.teamSize;
   }
 
   broadcastLobby() {
-    const msg = { t: 'lobby', mode: this.mode, teams: Object.fromEntries(teams) };
+    const msg = { t: 'lobby', mode: this.mode, teams: Object.fromEntries(teams), names: Object.fromEntries(names) };
     if (this.net.connected) this.net.send(msg);
     this.applyLobby(msg);
   }
 
   // 1c1 : la partie démarre toute seule dès que l'adversaire est là
   tryStart() {
-    if (!this.isAuthority() || this.phase !== 'waiting' || this.mode !== '1v1') return;
+    if (!this.isAuthority() || this.phase !== 'waiting' || this.teamMode) return;
     if (this.playerCount() < CONFIG.match.players['1v1']) return;
     this.startPick();
   }
 
-  // 2c2 : bouton "Lancer la partie" de l'hôte
+  // 2c2, 3c3 : bouton "Lancer la partie" de l'hôte
   startGame() {
     if (!this.isAuthority() || this.phase !== 'waiting' || !this.canStart) return;
     this.startPick();
@@ -97,7 +110,13 @@ export class Match {
 
   startPick() {
     this.round++;
-    this.broadcastPhase('pick', CONFIG.match.pickTime);
+    this.broadcastPhase('pick', this.solo ? 0 : CONFIG.match.pickTime); // entraînement : pas de compte à rebours
+  }
+
+  // Entraînement : bouton « Lancer l'entraînement » de l'écran de choix
+  launchTraining() {
+    if (!this.solo || this.phase !== 'pick') return;
+    this.broadcastPhase('play', 0);
   }
 
   // Appelé par le combat (sur l'hôte) à chaque élimination
@@ -134,6 +153,7 @@ export class Match {
   playerLeft(id) {
     if (!this.isAuthority()) return;
     teams.delete(id);
+    names.delete(id);
     this.picks.delete(id);
     this.clearScores();
     this.broadcastPhase('waiting', 0);
@@ -142,7 +162,7 @@ export class Match {
 
   update() {
     if (!this.isAuthority() || this.timeLeft > 0) return;
-    if (this.phase === 'pick') this.broadcastPhase('play', 0);
+    if (this.phase === 'pick' && !this.solo) this.broadcastPhase('play', 0); // entraînement : on attend le bouton
     else if (this.phase === 'roundEnd') this.startPick();
   }
 
@@ -152,6 +172,7 @@ export class Match {
       wins: { ...this.wins },
       picks: Object.fromEntries(this.picks),
       teams: Object.fromEntries(teams),
+      names: Object.fromEntries(names),
       ...extra,
     };
     if (this.net.connected) this.net.send(msg);
@@ -174,21 +195,62 @@ export class Match {
     else this.net.send({ t: 'team', team });
   }
 
+  // Le joueur local a changé de nom dans le menu (ou vient d'arriver dans la partie) : on le dit aux autres
+  rename(name) {
+    if (!this.myId) return; // pas encore dans une partie : le nom servira en arrivant
+    this.keepMyName(name);
+    if (this.net.connected) this.net.send({ t: 'name', name });
+    this.refreshLobby();
+  }
+
+  // Mon nom dans la liste (vide : « Joueur N »)
+  keepMyName(name = this.ui.myName) {
+    if (!this.myId) return;
+    if (name) names.set(this.myId, name);
+    else names.delete(this.myId);
+  }
+
   handleMessage(msg) {
     if (msg.t === 'phase') this.applyPhase(msg);
     if (msg.t === 'lobby' && !this.isAuthority()) this.applyLobby(msg);
+    if (msg.t === 'name') {
+      const name = cleanName(msg.name);
+      if (name) names.set(msg.id, name);
+      else names.delete(msg.id);
+      this.refreshLobby();
+    }
     if (!this.isAuthority()) return;
     if (msg.t === 'pick') this.picks.set(msg.id, { character: msg.character, weapon: msg.weapon });
     if (msg.t === 'team') this.assignTeam(msg.id, msg.team);
   }
 
+  // Noms envoyés par l'hôte. On garde le sien tel qu'on vient de le taper
+  // (l'hôte ne l'a peut-être pas encore reçu).
+  takeNames(obj) {
+    if (!obj) return;
+    setNames(obj);
+    this.keepMyName();
+  }
+
   applyLobby(msg) {
     this.mode = msg.mode;
-    if (!this.isAuthority()) setTeams(msg.teams);
+    if (!this.isAuthority()) {
+      setTeams(msg.teams);
+      this.takeNames(msg.names);
+    }
+    this.showLobby();
+  }
+
+  showLobby() {
     this.ui.showTeams({
-      mode: this.mode, teams: Object.fromEntries(teams), myId: this.myId,
+      size: this.teamSize, teams: Object.fromEntries(teams), myId: this.myId,
       isHost: this.isAuthority(), canStart: this.canStart,
     });
+  }
+
+  // Un nom a changé : on met à jour la liste des équipes si on est dans le salon
+  refreshLobby() {
+    if (this.phase === 'waiting' && !this.solo && teams.has(this.myId)) this.showLobby();
   }
 
   applyPhase(msg) {
@@ -201,6 +263,7 @@ export class Match {
     if (!this.isAuthority()) {
       this.picks = new Map(Object.entries(msg.picks));
       if (msg.teams) setTeams(msg.teams);
+      this.takeNames(msg.names);
     }
     this.ui.setScore(this.wins[this.myTeam] ?? 0, this.wins[this.otherTeam] ?? 0); // manches gagnées
     const won = this.winner === this.myTeam;
@@ -209,7 +272,7 @@ export class Match {
       case 'pick':
         this.resetRound();
         document.exitPointerLock?.();
-        this.ui.showPick(this.round, this.myPick);
+        this.ui.showPick(this.round, this.myPick, this.solo); // entraînement : bouton au lieu du compte à rebours
         break;
 
       case 'play':
@@ -226,6 +289,7 @@ export class Match {
 
       case 'victory':
         document.exitPointerLock?.();
+        this.ui.showDeath(false); // « Éliminé » ne doit pas rester derrière le tableau de fin de partie
         this.ui.showVictory({
           won, me: this.wins[this.myTeam] ?? 0, them: this.wins[this.otherTeam] ?? 0,
           rows: this.statRows(msg.stats ?? {}),
@@ -238,7 +302,7 @@ export class Match {
         this.ui.hidePick();
         this.ui.hideVictory();
         this.resetRound();
-        if (this.mode === '1v1') this.ui.setLobbyMessage('En attente de l\'adversaire…');
+        if (!this.teamMode) this.ui.setLobbyMessage('En attente de l\'adversaire…');
         break;
     }
     this.ui.setPhaseVisible(msg.phase);
@@ -265,13 +329,13 @@ export class Match {
     for (const [id, r] of this.remotes) this.decorate(id, r);
   }
 
-  // Apparence d'un autre joueur : personnage, arme, et en 2c2 repère bleu / rouge au-dessus de la tête.
+  // Apparence d'un autre joueur : personnage, arme, et en 2c2 / 3c3 repère bleu ou rouge au-dessus de la tête.
   // Appelé au début de chaque manche, et quand un joueur apparaît en cours de manche.
   decorate(id, r) {
     const pick = this.picks.get(id) ?? DEFAULT_PICK;
     r.setCharacter(pick.character);
     r.setWeapon(pick.weapon);
-    r.setMarker(this.mode === '2v2' ? TEAM_INFO[teamOf(id)]?.color ?? null : null);
+    r.setMarker(this.teamMode ? TEAM_INFO[teamOf(id)]?.color ?? null : null);
   }
 
   // Lignes du tableau de fin de partie : un joueur par ligne, mon équipe d'abord
@@ -288,21 +352,21 @@ export class Match {
     }));
   }
 
-  // Nom affiché d'un joueur (comme dans le salon) : « Joueur 2 », « Joueur 1 (hôte) », « Mannequin »…
+  // Nom d'un joueur dans le tableau (comme dans le salon) : « Léa », « Joueur 1 (hôte) », « Mannequin »…
   playerName(id) {
     if (this.solo) return id === this.myId ? 'Toi' : 'Mannequin';
-    const name = `Joueur ${parseInt(id.slice(1)) + 1}${id === 'p0' ? ' (hôte)' : ''}`;
+    const name = `${nameOf(id)}${id === 'p0' ? ' (hôte)' : ''}`;
     return id === this.myId ? `${name} — toi` : name;
   }
 
-  // Coéquipiers encore en vie (pour la caméra du joueur éliminé en 2c2)
+  // Coéquipiers encore en vie (pour la caméra du joueur éliminé en 2c2 et 3c3)
   aliveTeammates() {
     return [...teams.keys()].filter((id) => id !== this.myId && sameTeam(id, this.myId) && this.combat.alive.get(id) !== false);
   }
 
-  // Appelé à chaque image : compte à rebours de l'écran de choix
+  // Appelé à chaque image : compte à rebours de l'écran de choix (pas en entraînement)
   tick() {
-    if (this.phase !== 'pick') return;
+    if (this.phase !== 'pick' || this.solo) return;
     const s = Math.ceil(this.timeLeft);
     this.ui.setPickTimer(s);
     if (s !== this.lastTick && s <= 3 && s > 0) sfx.play('tick'); // bip des 3 dernières secondes

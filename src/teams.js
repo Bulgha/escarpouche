@@ -1,6 +1,6 @@
 // Équipes : 'A' (Bleus) et 'B' (Rouges).
 // En 1c1 : l'hôte est dans l'équipe A, l'invité dans la B.
-// En 2c2 : chacun choisit son équipe dans le salon (2 joueurs maximum par équipe).
+// En 2c2 et en 3c3 : chacun choisit son équipe dans le salon (2 ou 3 joueurs maximum par équipe).
 // Partagé par le combat, les capacités et le déroulement des manches (pas de tir allié).
 
 export const TEAM_INFO = {

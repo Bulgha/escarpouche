@@ -2,7 +2,7 @@
 
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
-import { buildArena } from './map.js';
+import { Arena, room } from './map.js';
 import { Input } from './input.js';
 import { Player, NO_INPUT } from './player.js';
 import { Network } from './network.js';
@@ -17,6 +17,7 @@ import { preloadModels } from './models.js';
 import { particles } from './effects.js';
 import { sfx } from './audio.js';
 import { teams, teamOf, membersOf } from './teams.js';
+import { names, nameOf } from './names.js';
 
 // Modèles .glb facultatifs (public/models/) : chargés en arrière-plan
 preloadModels();
@@ -76,16 +77,25 @@ addEventListener('resize', () => {
 // ---------- Lumières ----------
 scene.add(new THREE.HemisphereLight(0xffffff, 0x667788, 1.6));
 const sun = new THREE.DirectionalLight(0xffffff, 1.4);
-sun.position.set(6, 12, 4);
+// Même direction que (6, 12, 4), mais assez loin pour que toute la grande salle fasse de l'ombre
+sun.position.set(15, 30, 10);
 sun.castShadow = true;
-sun.shadow.mapSize.set(1024, 1024);
-Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16 });
+sun.shadow.mapSize.set(1024, 1024); // zone couverte par les ombres : réglée selon la salle, plus bas
 scene.add(sun);
 
 // ---------- Carte + joueur ----------
-const arena = buildArena(scene);
+// La salle dépend du mode (CONFIG.match.rooms) : la salle de TP, ou la grande salle en 3c3
+const arena = new Arena(scene);
+const roomFor = (mode) => CONFIG.match.rooms[mode] ?? 'arena';
+arena.onChange = (r) => {
+  // Le soleil éclaire la salle de biais : sa zone d'ombres doit déborder un peu de la salle
+  const s = Math.max(r.width, r.length) * 0.63;
+  Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s });
+  sun.shadow.camera.updateProjectionMatrix();
+};
+arena.use('arena');
 const input = new Input(renderer.domElement);
-const player = new Player(camera, arena.colliders, CONFIG.arena.spawns.A[0]);
+const player = new Player(camera, arena.colliders, room.spawns.A[0]);
 
 // Commandes réduites par les capacités adverses :
 // - figé (Tiers temps de Mael), ligoté à une chaise (Fin de séance de Hugues)
@@ -100,12 +110,13 @@ const drunken = (c) => ({
   get invertY() { return c.invertY; },
 });
 
-// Point d'apparition d'un joueur : selon son équipe (et, en 2c2, sa place dans l'équipe)
+// Point d'apparition d'un joueur, selon son équipe et sa place dans l'équipe :
+// en 1c1 le 1er point de son équipe, en 2c2 les 2 suivants, en 3c3 les 3
 function spawnFor(id) {
   const team = teamOf(id) ?? 'A';
-  if (match.mode !== '2v2') return CONFIG.arena.spawns[team][0];
-  const mates = membersOf(team).sort();
-  return CONFIG.arena.spawns[team][1 + Math.max(0, mates.indexOf(id)) % 2];
+  const order = [[0], [1, 2], [0, 1, 2]][match.teamSize - 1] ?? [0, 1, 2];
+  const place = Math.max(0, membersOf(team).sort().indexOf(id));
+  return room.spawns[team][order[place % order.length]];
 }
 
 // ---------- Réseau ----------
@@ -123,10 +134,12 @@ function getRemote(id) {
 
 net.onWelcome = ({ id, mode }) => {
   if (mode) match.mode = mode;
+  arena.use(roomFor(match.mode)); // 3c3 : grande salle
   player.respawn(spawnFor(id));
+  match.rename(ui.myName); // on donne son nom aux autres
 };
 
-const MATCH_MESSAGES = ['phase', 'pick', 'lobby', 'team'];
+const MATCH_MESSAGES = ['phase', 'pick', 'lobby', 'team', 'name'];
 net.onMessage = (msg) => {
   if (msg.id === net.myId) return;
   if (msg.t === 'state') return getRemote(msg.id).pushState(msg);
@@ -140,20 +153,22 @@ net.onMessage = (msg) => {
   combat.handleMessage(msg); // fire, hit, kill
 };
 
+const MODE_NAMES = { '1v1': '1c1', '2v2': '2c2', '3v3': '3c3' };
 net.onStatus = (status, info) => {
-  const duo = net.mode === '2v2';
+  const teamMode = (CONFIG.match.players[net.mode] ?? 2) > 2; // 2c2, 3c3 : équipes choisies dans le salon
+  const modeName = MODE_NAMES[net.mode] ?? '';
   switch (status) {
     case 'hosting':
       ui.setCode(info);
-      ui.showInGame(duo ? '' : `Donne ce code à ton ami :<br><b>${info}</b><br>En attente de l'adversaire…`);
-      ui.setNetStatus(`Hôte · ${duo ? '2c2' : '1c1'} · code ${info}`);
+      ui.showInGame(teamMode ? '' : `Donne ce code à ton ami :<br><b>${info}</b><br>En attente de l'adversaire…`);
+      ui.setNetStatus(`Hôte · ${modeName} · code ${info}`);
       match.broadcastLobby();
       break;
     case 'connected':
       if (net.isHost) {
-        ui.setNetStatus(`Hôte · ${duo ? '2c2' : '1c1'} · ${net.conns.size + 1} joueur(s)`);
-        if (!duo) ui.setLobbyMessage('Adversaire connecté !');
-        match.playerJoined(info); // 1c1 : la première manche démarre ; 2c2 : place dans le salon
+        ui.setNetStatus(`Hôte · ${modeName} · ${net.conns.size + 1} joueur(s)`);
+        if (!teamMode) ui.setLobbyMessage('Adversaire connecté !');
+        match.playerJoined(info); // 1c1 : la première manche démarre ; 2c2, 3c3 : place dans le salon
       } else {
         ui.setLobbyMessage('Connecté !');
         ui.setNetStatus('Connecté à l\'hôte');
@@ -162,7 +177,7 @@ net.onStatus = (status, info) => {
     case 'opponent-left':
       if (net.isHost) {
         ui.setNetStatus(`Hôte · un joueur est parti`);
-        if (!duo) ui.setLobbyMessage('L\'adversaire s\'est déconnecté.');
+        if (!teamMode) ui.setLobbyMessage('L\'adversaire s\'est déconnecté.');
         match.playerLeft(info);
       } else {
         ui.setLobbyMessage('L\'hôte a quitté la partie.');
@@ -171,9 +186,9 @@ net.onStatus = (status, info) => {
       }
       break;
     case 'error':
-      ui.error(info === 'introuvable'
-        ? 'Partie introuvable : vérifie le code.'
-        : `Erreur réseau (${info}).`);
+      ui.error(info === 'introuvable' ? 'Partie introuvable : vérifie le code.'
+        : info === 'partie pleine' ? 'Cette partie est déjà complète.'
+          : `Erreur réseau (${info}).`);
       break;
   }
 };
@@ -199,13 +214,15 @@ let solo = false;
 let dummy = null;
 let dummyTime = 0;
 const dummyShift = new THREE.Vector3(); // écart avec son trajet (tiré par l'écharpe de Victor)
-function startSolo() {
+function startSolo(roomKey = 'arena') {
   solo = true;
   ui.setSolo(true); // bouton « Retour au menu » dans le menu pause
   match.solo = true; // tableau de fin de partie : « Toi » contre « Mannequin »
   net.myId = 'p0';
   match.setMode('1v1');
+  arena.use(roomKey); // la salle de TP, ou la grande salle pour la visiter
   teams.set('p1', 'B');
+  names.set('p1', 'le mannequin'); // « Tu as éliminé le mannequin ! »
   player.respawn(spawnFor('p0'));
   dummy = getRemote('p1');
   match.tryStart();
@@ -214,7 +231,7 @@ function updateDummy(dt) {
   // Le mannequin fait des allers-retours de l'autre côté de la salle
   if (!dummy || !dummy.alive) { dummyShift.set(0, 0, 0); return; }
   if (!abilities.isStopped('p1')) dummyTime += dt; // figé (Tiers temps) ou endormi (GHB) : il s'arrête
-  const path = new THREE.Vector3(Math.sin(dummyTime * 0.8) * 6, 0, -7);
+  const path = new THREE.Vector3(Math.sin(dummyTime * 0.8) * room.dummy.swing, 0, room.dummy.z);
   // Attrapé par l'écharpe de Victor : il file vers lui, puis revient tranquillement sur son trajet
   const pull = abilities.victor.pullOf('p1');
   const goal = pull ? pull.to.clone().sub(path).setY(0) : new THREE.Vector3();
@@ -233,17 +250,29 @@ const ui = new UI({
     match.setMode(mode);
   },
   onJoin: (code) => { ui.error(''); ui.showInGame('Connexion…'); net.join(code); },
-  onSolo: () => { ui.showInGame('Entraînement : un mannequin bouge en face'); startSolo(); },
+  onSolo: (roomKey) => {
+    ui.showInGame(roomKey === 'bigArena'
+      ? 'Entraînement dans la grande salle (celle du 3c3) : un mannequin bouge en face'
+      : 'Entraînement : un mannequin bouge en face');
+    startSolo(roomKey);
+  },
   onPlay: () => input.lock(),
   onChoose: (kind, value) => match.choose(kind, value),
   onRematch: () => match.rematch(), // « Rejouer » (l'hôte seulement)
   onTeam: (team) => match.chooseTeam(team),
   onStart: () => match.startGame(),
   onQuit: () => location.reload(), // entraînement ou fin de partie : on recharge la page pour revenir au menu d'accueil
+  onRename: (name) => match.rename(name), // « Ton nom » dans le menu
+  onTrain: () => match.launchTraining(),  // « Lancer l'entraînement » (écran de choix)
 });
 input.onLockChange = (locked) => {
-  // Souris libérée pendant une manche = le joueur a appuyé sur Échap : menu pause
-  if (!locked && ui.inRound) ui.setPaused(true);
+  // Souris libérée pendant une manche = le joueur a appuyé sur Échap : menu pause.
+  // En entraînement, Échap propose directement de retourner au menu d'accueil
+  // (« Non, rester » reprend la manche).
+  if (!locked && ui.inRound) {
+    ui.setPaused(true);
+    if (solo) ui.confirmQuit(true);
+  }
   ui.setLocked(locked);
 };
 ui.setCharacter('hugues');
@@ -299,14 +328,20 @@ function setFlat(on) {
   renderer.domElement.style.transform = on ? `scaleY(${CONFIG.characters.victor.question.flatten})` : '';
 }
 
-// ---------- 2c2 : un joueur éliminé regarde son coéquipier (caméra derrière lui) ----------
+// ---------- 2c2, 3c3 : un joueur éliminé regarde un coéquipier (caméra derrière lui) ----------
+let watching = null; // coéquipier regardé (son nom est affiché sous « ÉLIMINÉ »)
 function spectate() {
-  if (player.alive || match.phase !== 'play') return;
-  const mate = remotes.get(match.aliveTeammates()[0]);
+  if (player.alive || match.phase !== 'play') { watching = null; return; }
+  const id = match.aliveTeammates()[0];
+  const mate = remotes.get(id);
   if (!mate || !mate.group.visible) return;
+  if (id !== watching) {
+    watching = id;
+    ui.setDeathText(`Tu regardes ${nameOf(id)}…`);
+  }
   const p = mate.group.position, yaw = mate.group.rotation.y;
   // On recule derrière lui, mais en restant dans la salle et hors des meubles
-  const maxX = CONFIG.arena.width / 2 - 0.3, maxZ = CONFIG.arena.length / 2 - 0.3;
+  const maxX = room.width / 2 - 0.3, maxZ = room.length / 2 - 0.3;
   for (let d = 3.2; d >= 0.4; d -= 0.2) {
     camera.position.set(p.x + Math.sin(yaw) * d, p.y + 1.2 + d * 0.45, p.z + Math.cos(yaw) * d);
     const inside = Math.abs(camera.position.x) < maxX && Math.abs(camera.position.z) < maxZ;
@@ -379,4 +414,4 @@ function loop() {
 loop();
 
 // Accès depuis la console du navigateur pour déboguer
-window.game = { scene, player, arena, net, remotes, combat, input, match, camera, abilities, viewmodel, particles, sfx, ui, teams };
+window.game = { renderer, scene, player, arena, room, net, remotes, combat, input, match, camera, abilities, viewmodel, particles, sfx, ui, teams };

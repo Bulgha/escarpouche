@@ -14,15 +14,27 @@ export const CONFIG = {
     mouseSensitivity: 0.0022,
   },
 
-  arena: {
+  // Les salles (meubles placés dans src/map.js). La salle de chaque mode est dans match.rooms, plus bas.
+  // Points d'apparition symétriques, 3 par équipe : le 1er sert en 1c1, les 2 suivants en 2c2, les 3 en 3c3.
+  arena: {                 // Salle de TP : 1c1, 2c2, entraînement
     width: 20,             // largeur de la salle (m) — axe X
     length: 28,            // longueur de la salle (m) — axe Z
     wallHeight: 4,
-    // Points d'apparition symétriques, par équipe : le 1er sert en 1c1, les 2 suivants en 2c2
     spawns: {
       A: [{ x: 0, z: 12, yaw: 0 }, { x: -2.5, z: 12, yaw: 0 }, { x: 2.5, z: 12, yaw: 0 }],                   // regarde vers -Z
       B: [{ x: 0, z: -12, yaw: Math.PI }, { x: 2.5, z: -12, yaw: Math.PI }, { x: -2.5, z: -12, yaw: Math.PI }], // regarde vers +Z
     },
+    dummy: { z: -7, swing: 6 }, // entraînement : le mannequin va et vient à z = -7, jusqu'à 6 m du centre
+  },
+  bigArena: {              // Grande salle : 3c3 (2 fois plus de place que la salle de TP)
+    width: 30,
+    length: 40,
+    wallHeight: 4,
+    spawns: {
+      A: [{ x: 0, z: 17.5, yaw: 0 }, { x: -2.5, z: 17.5, yaw: 0 }, { x: 2.5, z: 17.5, yaw: 0 }],
+      B: [{ x: 0, z: -17.5, yaw: Math.PI }, { x: 2.5, z: -17.5, yaw: Math.PI }, { x: -2.5, z: -17.5, yaw: Math.PI }],
+    },
+    dummy: { z: -9.5, swing: 4 },
   },
 
   // Armes. Vitesses en m/s, rayons de collision en m.
@@ -217,7 +229,8 @@ export const CONFIG = {
   },
 
   match: {
-    players: { '1v1': 2, '2v2': 4 }, // nombre de joueurs selon le mode
+    players: { '1v1': 2, '2v2': 4, '3v3': 6 }, // nombre de joueurs selon le mode
+    rooms: { '1v1': 'arena', '2v2': 'arena', '3v3': 'bigArena' }, // salle de chaque mode (voir plus haut)
     roundsToWin: 10,       // manches à gagner pour remporter la partie (le score en haut de l'écran)
     pickTime: 5,      // secondes pour choisir perso + arme (validé à la fin)
     roundEndTime: 2.5, // pause après une élimination avant l'écran de choix

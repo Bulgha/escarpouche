@@ -100,6 +100,11 @@
     <div id="menu">
       <h1>ESCARPOUCHE</h1>
 
+      <!-- Nom montré aux autres joueurs (salon, éliminations, tableau de fin), gardé par le navigateur -->
+      <label class="name-field">Ton nom
+        <input id="name-input" maxlength="16" placeholder="Joueur" autocomplete="off" spellcheck="false" />
+      </label>
+
       <!-- Écran d'accueil -->
       <div id="lobby" class="panel">
         <button id="btn-host">Créer une partie</button>
@@ -107,18 +112,24 @@
         <div id="mode-choice" class="row hidden">
           <button id="btn-1v1">1 contre 1</button>
           <button id="btn-2v2">2 contre 2</button>
+          <button id="btn-3v3" title="Dans la grande salle">3 contre 3</button>
         </div>
         <div class="row">
           <input id="code-input" maxlength="5" placeholder="CODE" autocomplete="off" />
           <button id="btn-join">Rejoindre</button>
         </div>
         <button id="btn-solo" class="secondary">Entraînement solo</button>
+        <!-- Choix de la salle, affiché après "Entraînement solo" -->
+        <div id="solo-choice" class="row hidden">
+          <button id="btn-solo-small" class="secondary">Salle de TP</button>
+          <button id="btn-solo-big" class="secondary">Grande salle (3c3)</button>
+        </div>
       </div>
 
       <!-- Affiché une fois la partie créée / rejointe -->
       <div id="ingame" class="panel hidden">
         <p id="lobby-msg"></p>
-        <!-- 2c2 : composition des équipes -->
+        <!-- 2c2, 3c3 : composition des équipes -->
         <div id="teams" class="teams hidden"></div>
         <button id="btn-start" class="hidden">Lancer la partie</button>
         <button id="btn-play" class="hidden">Reprendre</button>
@@ -135,12 +146,14 @@
       <div class="pick-head">
         <h2 id="pick-title">Manche 1</h2>
         <div id="pick-timer">5</div>
+        <!-- Entraînement : pas de compte à rebours, le joueur lance la manche quand il est prêt -->
+        <button id="btn-train" class="hidden">Lancer l'entraînement</button>
       </div>
       <h3>Personnage</h3>
       <div id="pick-characters" class="cards"></div>
       <h3>Arme</h3>
       <div id="pick-weapons" class="cards"></div>
-      <p class="small">Ton choix est validé à la fin du compte à rebours. Sans choix, tu gardes ton personnage et ton arme précédents.</p>
+      <p class="small" id="pick-note"></p>
     </div>
 
     <!-- Fin de partie : manches gagnées, tableau des joueurs, choix de l'hôte -->

@@ -13,6 +13,7 @@
 
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { room } from '../map.js';
 import { sfx } from '../audio.js';
 import { particles } from '../effects.js';
 import { sameTeam } from '../teams.js';
@@ -213,7 +214,7 @@ function bottlePath(o, v, colliders) {
   const pts = [o.clone()];
   const p = o.clone(), vel = v.clone();
   const g = J.jagerbomb.gravity;
-  const H = CONFIG.arena.wallHeight;
+  const H = room.wallHeight;
   for (let i = 0; i < 4 / STEP; i++) {
     vel.y -= g * STEP;
     p.addScaledVector(vel, STEP);
@@ -348,7 +349,7 @@ class PeeStream {
       d.v.y -= GRAVITY * dt;
       d.p.addScaledVector(d.v, dt);
       if (d.p.y <= 0.01) { this.splash(d.p); return false; }
-      if (d.p.y >= CONFIG.arena.wallHeight) return false; // le jet s'arrête au plafond
+      if (d.p.y >= room.wallHeight) return false; // le jet s'arrête au plafond
       return d.life < 2 && !colliders.some((c) => c.containsPoint(d.p));
     });
     this.drops.forEach((d, i) => {
@@ -417,7 +418,7 @@ function trajectory({ origin, vel }, colliders) {
   for (let t = 0; t < 2; t += 0.03) {
     v.y -= GRAVITY * 0.03;
     p.addScaledVector(v, 0.03);
-    if (p.y < 0 || p.y >= CONFIG.arena.wallHeight || colliders.some((c) => c.containsPoint(p))) break;
+    if (p.y < 0 || p.y >= room.wallHeight || colliders.some((c) => c.containsPoint(p))) break;
     pts.push(p.clone());
   }
   return pts;

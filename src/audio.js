@@ -15,8 +15,11 @@ class Sfx {
     const unlock = () => this.unlock();
     addEventListener('pointerdown', unlock);
     addEventListener('keydown', unlock);
-    // M : couper / remettre le son
-    addEventListener('keydown', (e) => { if (e.code === 'Semicolon' || e.key === 'm' || e.key === 'M') this.toggleMute(); });
+    // M : couper / remettre le son (sauf pendant qu'on écrit son nom ou le code d'une partie)
+    addEventListener('keydown', (e) => {
+      if (e.target.closest?.('input:not([type="checkbox"]), textarea')) return;
+      if (e.code === 'Semicolon' || e.key === 'm' || e.key === 'M') this.toggleMute();
+    });
   }
 
   unlock() {

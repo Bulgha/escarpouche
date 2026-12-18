@@ -15,6 +15,7 @@
 
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { room } from '../map.js';
 import { sfx } from '../audio.js';
 import { sameTeam } from '../teams.js';
 import { QUESTIONS } from '../questions.js';
@@ -34,8 +35,10 @@ export class VictorAbilities {
     this.recent = [];         // dernières questions posées, pour ne pas retomber dessus tout de suite
     this.scarves = new Map(); // id de Victor → écharpe lancée
     this.pulls = new Map();   // id du joueur attrapé → { to, time, duration } pendant qu'il est tiré
-    // Réponse avec les touches 1 et 2 (en haut du clavier ou sur le pavé numérique)
+    // Réponse avec les touches 1 et 2 (en haut du clavier ou sur le pavé numérique),
+    // sauf pendant qu'on écrit dans un champ du menu (« Ton nom »)
     addEventListener('keydown', (e) => {
+      if (e.target.closest?.('input:not([type="checkbox"]), textarea')) return;
       const m = /^(?:Digit|Numpad)([12])$/.exec(e.code);
       if (m && !e.repeat) this.answer(Number(m[1]) - 1);
     });
@@ -310,7 +313,7 @@ function reach(o, d, colliders) {
   const hit = new THREE.Vector3();
   for (const c of colliders) if (ray.intersectBox(c, hit)) best = Math.min(best, hit.distanceTo(o));
   if (d.y < -1e-3) best = Math.min(best, -o.y / d.y);
-  if (d.y > 1e-3) best = Math.min(best, (CONFIG.arena.wallHeight - o.y) / d.y);
+  if (d.y > 1e-3) best = Math.min(best, (room.wallHeight - o.y) / d.y);
   return Math.max(0.3, best);
 }
 

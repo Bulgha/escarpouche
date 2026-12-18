@@ -13,6 +13,7 @@
 
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { room } from '../map.js';
 import { sfx } from '../audio.js';
 import { particles } from '../effects.js';
 import { sameTeam } from '../teams.js';
@@ -50,7 +51,7 @@ export class ArthurAbilities {
       target = origin.clone().addScaledVector(flat, A.airstrike.maxRange);
     }
     // On garde le repère dans la salle
-    const { width: W, length: L } = CONFIG.arena;
+    const { width: W, length: L } = room; // la salle en cours
     target.x = THREE.MathUtils.clamp(target.x, -W / 2 + 0.5, W / 2 - 0.5);
     target.z = THREE.MathUtils.clamp(target.z, -L / 2 + 0.5, L / 2 - 0.5);
     target.y = 0;
@@ -193,8 +194,8 @@ class Airstrike {
     this.marker = new THREE.Group();
     const disc = new THREE.Mesh(new THREE.CircleGeometry(S.radius, 32).rotateX(-Math.PI / 2), red(0.15));
     const ring = new THREE.Mesh(new THREE.RingGeometry(S.radius - 0.15, S.radius, 32).rotateX(-Math.PI / 2), red(0.8));
-    const column = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, CONFIG.arena.wallHeight, 6), red(0.35));
-    column.position.y = CONFIG.arena.wallHeight / 2;
+    const column = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, room.wallHeight, 6), red(0.35));
+    column.position.y = room.wallHeight / 2;
     this.marker.add(disc, ring, column);
     this.marker.position.set(pos.x, 0.02, pos.z);
     this.marker.traverse((m) => { m.renderOrder = 10; });

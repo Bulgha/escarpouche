@@ -60,7 +60,7 @@ export class RemotePlayer {
   }
   weaponBack() { setAvatarWeaponVisible(this.parts, true); }
 
-  // Petit repère au-dessus de la tête, à la couleur de l'équipe (2v2), ou null pour l'enlever
+  // Petit repère au-dessus de la tête, à la couleur de l'équipe (2c2, 3c3), ou null pour l'enlever
   setMarker(color) {
     if (this.marker) { this.group.remove(this.marker); this.marker = null; }
     if (color == null) return;

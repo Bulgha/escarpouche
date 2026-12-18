@@ -10,6 +10,7 @@
 
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
+import { room } from './map.js';
 import { sfx } from './audio.js';
 import { particles } from './effects.js';
 import { makeCapacitor, makeConnector, CABLE_SEGMENT, CABLE_MATERIAL } from './weaponModels.js';
@@ -254,7 +255,7 @@ export class Projectile {
   // S'il retombe sur le dessus d'un meuble, il explose : il ne pourrait plus descendre à 1 m du sol.
   bounce(colliders) {
     const r = this.radius;
-    const H = CONFIG.arena.wallHeight;
+    const H = room.wallHeight;
     if (this.pos.y + r > H) { // plafond
       this.pos.y = H - r;
       this.vel.y = -Math.abs(this.vel.y) * 0.5;
@@ -288,7 +289,7 @@ export class Projectile {
   hitsWorld(colliders) {
     // Boomerang et câble : grand rayon contre les joueurs, petit contre le décor (sinon ils accrochent tout)
     const r = this.weapon === 'boomerang' || this.weapon === 'coax' ? 0.1 : this.radius;
-    if (this.pos.y - r < 0 || this.pos.y + r > CONFIG.arena.wallHeight) return true;
+    if (this.pos.y - r < 0 || this.pos.y + r > room.wallHeight) return true;
     const closest = new THREE.Vector3();
     for (const c of colliders) {
       c.clampPoint(this.pos, closest);

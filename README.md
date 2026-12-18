@@ -1,11 +1,18 @@
 # Escarpouche
 
-Jeu de tir 3D en 1 contre 1 ou 2 contre 2, dans le navigateur, dans une salle de TP d'électronique.
+Jeu de tir 3D en 1 contre 1, 2 contre 2 ou 3 contre 3, dans le navigateur, dans une salle de TP d'électronique.
 
 ## Jouer
-- Un joueur clique sur **Créer une partie**, choisit **1 contre 1** ou **2 contre 2**, et donne le code à 5 caractères.
+- **Ton nom**, en haut du menu : le nom que voient les autres joueurs (16 caractères au plus). Le navigateur le garde
+  pour la prochaine fois. On peut le changer à tout moment dans le menu, même dans le salon ou en pause.
+  Sans nom, un joueur s'appelle « Joueur 2 », « Joueur 3 »…
+- Un joueur clique sur **Créer une partie**, choisit **1 contre 1**, **2 contre 2** ou **3 contre 3**, et donne le code à 5 caractères.
 - Les autres le tapent dans **Rejoindre**.
-- En 2 contre 2, chacun choisit son équipe (Bleus ou Rouges) dans le salon, puis l'hôte clique sur **Lancer la partie**.
+- En 2 contre 2 et en 3 contre 3, chacun choisit son équipe (Bleus ou Rouges) dans le salon, puis l'hôte clique
+  sur **Lancer la partie** quand les deux équipes sont complètes.
+- **Entraînement solo** : contre un mannequin qui bouge, dans la salle de TP ou dans la grande salle.
+  Le choix du personnage n'a pas de limite de temps : on lance la manche avec le bouton **Lancer l'entraînement**.
+  **Échap** propose de retourner au menu (« Non, rester » reprend l'entraînement).
 - Avant chaque manche : 5 secondes pour choisir son personnage et son arme, puis la manche démarre toute seule.
 - Une manche se termine quand une équipe est entièrement éliminée : l'autre équipe gagne la manche.
   Le score en haut de l'écran compte les manches gagnées ; la première équipe à 10 manches remporte la partie.
@@ -13,6 +20,19 @@ Jeu de tir 3D en 1 contre 1 ou 2 contre 2, dans le navigateur, dans une salle de
   Le jeu ne relance pas tout seul : seul l'hôte peut cliquer sur **Rejouer** (tout le monde peut revenir au menu).
 
 Contrôles (clavier AZERTY) : ZQSD se déplacer · Espace sauter · Souris viser · Clic tirer · A / E capacités · M couper le son · Échap pause.
+
+Les noms apparaissent dans le salon, dans les messages d'élimination (« Tu as éliminé Léa ! », « Éliminé par Hugo »),
+sous « ÉLIMINÉ » quand on regarde un coéquipier, et dans le tableau de fin de partie. Le code est dans `src/names.js`.
+
+## Salles
+| Salle | Modes | Description |
+|---|---|---|
+| Salle de TP (20 × 28 m) | 1 contre 1, 2 contre 2 | Paillasses, armoires et une paillasse au centre |
+| Grande salle (30 × 40 m) | 3 contre 3 | Deux fois plus de place. Deux rangées de grandes étagères font trois allées (gauche, centre, droite), avec un passage étroit au milieu de chaque rangée. Une baie de serveurs au centre. Chaque équipe part d'une zone peinte au sol à sa couleur, abritée derrière une grande étagère : les deux équipes ne se voient pas en début de manche |
+
+Les deux salles sont symétriques (demi-tour autour du centre) : aucune équipe n'est avantagée.
+Les meubles sont placés dans `src/map.js` ; les dimensions, les points de départ et la salle de chaque mode
+sont dans `src/config.js` (`arena`, `bigArena` et `match.rooms`).
 
 ## Personnages
 | Personnage | A | E |
