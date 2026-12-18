@@ -87,8 +87,3 @@ export function moveBody(pos, vel, r, h, colliders, dt) {
   if (pos.y <= 0) { pos.y = 0; vel.y = 0; onGround = true; }
   return onGround;
 }
-
-// Boîte occupée par un joueur dont les pieds sont en `feet`
-export function playerBox(feet, r, h) {
-  return new THREE.Box3(new THREE.Vector3(feet.x - r, feet.y, feet.z - r), new THREE.Vector3(feet.x + r, feet.y + h, feet.z + r));
-}

@@ -103,8 +103,7 @@ export const CONFIG = {
         beamHeight: 2.4,
       },
       endOfClass: {              // Fin de séance
-        cooldown: 25,
-        chooseTime: 5,           // secondes pour viser un élève et cliquer (sinon, annulé sans recharge)
+        cooldown: 25,            // (pas de limite de temps pour choisir l'élève : E pour annuler)
         pliers: 3,               // pinces à ramasser par terre…
         collectTime: 6,          // …en moins de 6 s, sinon ligoté à une chaise
         minDistance: 3,          // les pinces apparaissent entre 3 et 7 m de l'élève désigné

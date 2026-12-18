@@ -37,7 +37,7 @@ sont dans `src/config.js` (`arena`, `bigArena` et `match.rooms`).
 ## Personnages
 | Personnage | A | E |
 |---|---|---|
-| Hugues | **Générateur** : signal qui blesse devant lui | **Fin de séance** : il désigne un élève (n'importe quel joueur) qui doit ramasser 3 pinces par terre en 6 s (bleues ou rouges : la couleur de son équipe), sinon il est ligoté à une chaise (immobile, 2 fois moins de dégâts, ~10 clics pour se détacher, 8 s max) |
+| Hugues | **Générateur** : signal qui blesse devant lui | **Fin de séance** : après E, il prend son temps (pas de limite, E pour annuler) ; au clic, le joueur le plus proche du viseur parmi ceux qu'il voit est désigné (n'importe quel joueur, pas besoin de viser précisément). L'élève doit ramasser 3 pinces par terre en 6 s (bleues ou rouges : la couleur de son équipe), sinon il est ligoté à une chaise (immobile, 2 fois moins de dégâts, ~10 clics pour se détacher, 8 s max) |
 | Arthur | **Frappe aérienne** : un obus tombe là où il vise (explosion de 4 m) | **Cheveux roux** : il pose une perruque rousse par terre devant lui ; l'adversaire qui marche dessus la porte 5 s, et elle lui cache le haut et les côtés de l'écran |
 | Gaspouille | **GHB** : grand verre posé par terre, l'adversaire qui marche dessus dort 2 s | **Enfant** : se bat à ses côtés avec une sucette, part au premier tir reçu |
 | Julien | **Pipi chaud** : gros jet puissant de 5 s qui blesse (environ 10 m de portée) | **Jägerbomb** : il lance une bouteille de Jäger ; les adversaires à moins de 4 m de l'endroit où elle éclate sont bourrés 3 s (écran qui clignote, souris inversée) |

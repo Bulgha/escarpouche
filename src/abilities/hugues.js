@@ -1,7 +1,9 @@
 // Capacité E de Hugues : Fin de séance.
 //
-// 1. Hugues appuie sur E : il a 5 s pour viser un élève (n'importe quel joueur, même un coéquipier)
-//    et cliquer. Le joueur visé s'affiche en surbrillance. E à nouveau : annulé (sans recharge).
+// 1. Hugues appuie sur E, puis clique pour désigner un élève (n'importe quel joueur, même un
+//    coéquipier). Pas de limite de temps. Pas besoin de viser précisément : c'est le joueur
+//    le plus proche du viseur qui est choisi, parmi ceux que Hugues voit (pas derrière un mur
+//    ou un meuble). Il s'affiche en surbrillance. E à nouveau : annulé (sans recharge).
 // 2. L'élève désigné doit ramasser 3 pinces posées par terre autour de lui (en surbrillance,
 //    et visibles à travers les murs pour lui) en moins de 6 s. Il suffit de passer dessus.
 //    Les pinces sont à la couleur de son équipe (bleues ou rouges) : quand deux Hugues
@@ -24,10 +26,12 @@ import { sfx } from '../audio.js';
 import { particles } from '../effects.js';
 import { getModel } from '../models.js';
 import { TEAM_INFO, teamOf } from '../teams.js';
-import { now, mat, disposeTree, playerBox } from './common.js';
+import { nameOf } from '../names.js';
+import { now, mat, disposeTree } from './common.js';
 
 const E = CONFIG.characters.hugues.endOfClass;
 const MAX_AIM = 60;        // portée de la visée pour désigner (m) : toute la salle
+const SIGHT_HEIGHTS = [0.3, 0.95, 1.6]; // pieds, corps, tête : un joueur à moitié caché compte s'il en montre un
 const PLIER_LENGTH = 0.45; // pinces bien plus grandes que des vraies, pour les voir par terre
 const GLOW = 0xffd23f;     // surbrillance du joueur visé par Hugues
 
@@ -41,7 +45,7 @@ function plierColors(id) {
 export class HuguesAbilities {
   constructor(ctx) {
     this.ctx = ctx;
-    this.choosing = null;      // { until } : le joueur local (Hugues) cherche un élève à désigner
+    this.choosing = false;     // le joueur local (Hugues) cherche un élève à désigner (sans limite de temps)
     this.hovered = null;       // id du joueur visé pendant ce choix
     this.highlight = null;     // surbrillance posée sur le joueur visé
     this.holdFire = false;     // clic (désignation, détachement) encore enfoncé : on ne tire pas
@@ -51,7 +55,7 @@ export class HuguesAbilities {
   // ---------------- Hugues : désigner un élève ----------------
   endOfClass() {
     if (this.choosing) this.cancelChoice('Fin de séance annulée');
-    else this.choosing = { until: now() + E.chooseTime };
+    else this.choosing = true;
     return false; // la recharge ne démarre qu'une fois l'élève désigné
   }
 
@@ -59,15 +63,14 @@ export class HuguesAbilities {
 
   updateChoice(clicks) {
     const { ctx } = this;
-    if (!ctx.player.alive || !ctx.canAct()) return this.cancelChoice('');
-    if (now() >= this.choosing.until) return this.cancelChoice('Personne n\'a été désigné');
-    this.hovered = this.aimedPlayer();
+    if (!ctx.player.alive || !ctx.canAct()) return this.cancelChoice(''); // éliminé, ou fin de manche
+    this.hovered = this.closestPlayer();
     this.setHighlight(this.hovered);
     if (clicks > 0 && this.hovered) this.designate(this.hovered);
   }
 
   cancelChoice(text) {
-    this.choosing = null;
+    this.choosing = false;
     this.hovered = null;
     this.setHighlight(null);
     if (text) this.ctx.ui.banner(text, 1500);
@@ -84,23 +87,33 @@ export class HuguesAbilities {
     ctx.startCooldown('endOfClass', E.cooldown);
   }
 
-  // Joueur visé au centre de l'écran (pas soi-même), s'il n'est pas caché par un mur ou un meuble
-  aimedPlayer() {
+  // Joueur le plus proche du viseur (pas soi-même), parmi ceux que Hugues voit à l'écran :
+  // pas besoin de viser précisément. Caché derrière un mur ou un meuble : il ne compte pas.
+  closestPlayer() {
     const { ctx } = this;
-    ctx.camera.updateMatrixWorld();
-    const dir = new THREE.Vector3();
-    ctx.camera.getWorldDirection(dir);
-    const ray = new THREE.Ray(ctx.camera.position.clone(), dir);
-    const hit = new THREE.Vector3();
-    let best = null, bestDist = MAX_AIM;
+    const cam = ctx.camera;
+    cam.updateMatrixWorld();
+    const eye = cam.getWorldPosition(new THREE.Vector3());
+    const forward = cam.getWorldDirection(new THREE.Vector3());
+    const point = new THREE.Vector3(), to = new THREE.Vector3(), screen = new THREE.Vector3(), hit = new THREE.Vector3();
+    let best = null, bestAngle = Infinity;
     for (const [id, r] of ctx.remotes) {
       if (!r.group.visible || ctx.combat.alive.get(id) === false || this.sessions.has(id)) continue;
-      const box = playerBox(r.group.position, CONFIG.combat.hitRadius + 0.1, CONFIG.combat.hitHeight);
-      if (!ray.intersectBox(box, hit)) continue;
-      const d = hit.distanceTo(ray.origin);
-      if (d < bestDist) { best = id; bestDist = d; }
+      for (const h of SIGHT_HEIGHTS) {
+        point.copy(r.group.position).setY(r.group.position.y + h);
+        to.subVectors(point, eye);
+        const dist = to.length();
+        if (dist > MAX_AIM || to.dot(forward) <= 0) continue;          // trop loin, ou derrière Hugues
+        screen.copy(point).project(cam);
+        if (Math.abs(screen.x) > 1 || Math.abs(screen.y) > 1) continue; // hors de l'écran
+        const angle = forward.angleTo(to);
+        if (angle >= bestAngle) continue;
+        const ray = new THREE.Ray(eye, to.clone().normalize());
+        if (ctx.colliders.some((c) => ray.intersectBox(c, hit) && hit.distanceTo(eye) < dist)) continue; // caché
+        best = id;
+        bestAngle = angle;
+      }
     }
-    if (best && ctx.colliders.some((c) => ray.intersectBox(c, hit) && hit.distanceTo(ray.origin) < bestDist)) return null;
     return best;
   }
 
@@ -227,8 +240,8 @@ export class HuguesAbilities {
     const { ctx } = this;
     let task = null, urgent = false, color = null;
     if (this.choosing) {
-      const left = Math.max(1, Math.ceil(this.choosing.until - now()));
-      task = `FIN DE SÉANCE · ${this.hovered ? 'Clique pour désigner cet élève' : 'Vise un élève et clique'} · ${left} s`;
+      // Pas de compte à rebours : Hugues prend son temps (E pour annuler)
+      task = `FIN DE SÉANCE · ${this.hovered ? `Clique pour désigner ${nameOf(this.hovered)}` : 'Tourne-toi vers un élève'} · E : annuler`;
     }
     const s = this.sessions.get(ctx.myId);
     if (s?.state === 'collect') {
