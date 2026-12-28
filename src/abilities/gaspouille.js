@@ -12,6 +12,7 @@
 
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
+import { room } from '../map.js';
 import { sfx } from '../audio.js';
 import { particles } from '../effects.js';
 import { sameTeam } from '../teams.js';
@@ -219,6 +220,7 @@ class Kid {
     this.attackTimer = 0.4;
     this.frozenUntil = 0;
     this.stuck = 0;
+    this.jumped = false;
     this.detour = null;
     this.netPos = this.pos.clone(); // (invités) dernière position reçue de l'hôte
     this.netYaw = yaw;
@@ -261,11 +263,17 @@ class Kid {
     this.vel.y -= CONFIG.player.gravity * dt;
     const before = this.pos.clone();
     moveBody(this.pos, this.vel, K.radius, K.height, ctx.colliders, dt);
-    // Bloqué contre un meuble ? Il part un moment sur le côté pour le contourner
+    // Bloqué contre un meuble ? Il part un moment sur le côté pour le contourner. Vraie salle : les rangées
+    // de tables sont longues, il essaie d'abord de sauter dessus.
     const moved = Math.hypot(this.pos.x - before.x, this.pos.z - before.z);
     if (want.lengthSq() > 0 && moved < K.speed * dt * 0.3) {
       this.stuck += dt;
-      if (this.stuck > 0.25) {
+      if (this.stuck > 0.25 && room.kidJumps && !this.jumped) {
+        this.vel.y = CONFIG.player.jumpSpeed;
+        this.jumped = true;
+        this.stuck = 0;
+      } else if (this.stuck > 0.25) {
+        this.jumped = false;
         const side = Math.random() < 0.5 ? 1 : -1;
         this.detour = { dir: new THREE.Vector3(-want.z, 0, want.x).normalize().multiplyScalar(side), until: this.age + 0.7 };
         this.stuck = 0;

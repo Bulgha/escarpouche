@@ -6,7 +6,8 @@
 // L'hôte fait autorité (vie, dégâts, score, équipes).
 //
 // Messages échangés (objets JSON avec un champ "t" = type) :
-//   welcome { id, slot, mode }  hôte → invité : ton identifiant et le mode ('1v1', '2v2' ou '3v3')
+//   welcome { id, slot, mode, room }  hôte → invité : ton identifiant, le mode ('1v1', '2v2' ou '3v3')
+//                            et la salle choisie par l'hôte ('realRoom', ou null : la salle habituelle du mode)
 //   state   { id, p:[x,y,z], yaw, pitch }  position d'un joueur (20 fois par seconde)
 //   leave   { id }           un joueur est parti
 
@@ -37,21 +38,22 @@ export class Network {
   }
 
   // Crée la partie et renvoie (via onStatus) le code à donner à l'ami
-  host(mode = '1v1') {
+  host(mode = '1v1', room = null) {
     this.isHost = true;
     this.myId = 'p0';
     this.mode = mode;
+    this.room = room;
     this.maxPlayers = CONFIG.match.players[mode];
     const code = randomCode();
     this.peer = new Peer(PREFIX + code);
     this.peer.on('open', () => {
       this.onStatus('hosting', code);
-      this.onWelcome({ id: 'p0', slot: 0, mode });
+      this.onWelcome({ id: 'p0', slot: 0, mode, room });
     });
     this.peer.on('connection', (conn) => this.acceptGuest(conn));
     this.peer.on('error', (e) => {
       // Code déjà pris (très rare) : on en tire un autre
-      if (e.type === 'unavailable-id') { this.peer.destroy(); this.host(mode); return; }
+      if (e.type === 'unavailable-id') { this.peer.destroy(); this.host(mode, room); return; }
       this.onStatus('error', e.type);
     });
   }
@@ -72,7 +74,7 @@ export class Network {
       clearTimeout(giveUp);
       this.joining.delete(conn);
       this.conns.set(id, conn);
-      conn.send({ t: 'welcome', id, slot, mode: this.mode });
+      conn.send({ t: 'welcome', id, slot, mode: this.mode, room: this.room });
       this.onStatus('connected', id);
     });
     conn.on('data', (msg) => {

@@ -410,14 +410,14 @@ class PeeStream {
   }
 }
 
-// Points du trajet du jet (toutes les 0,03 s), jusqu'au sol ou au premier obstacle
+// Points du trajet du jet (toutes les 0,01 s : tous les 12 cm), jusqu'au sol ou au premier obstacle
 function trajectory({ origin, vel }, colliders) {
   const pts = [];
   const p = origin.clone();
   const v = vel.clone();
-  for (let t = 0; t < 2; t += 0.03) {
-    v.y -= GRAVITY * 0.03;
-    p.addScaledVector(v, 0.03);
+  for (let t = 0; t < 2; t += 0.01) {
+    v.y -= GRAVITY * 0.01;
+    p.addScaledVector(v, 0.01);
     if (p.y < 0 || p.y >= room.wallHeight || colliders.some((c) => c.containsPoint(p))) break;
     pts.push(p.clone());
   }

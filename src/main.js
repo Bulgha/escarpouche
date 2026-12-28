@@ -75,23 +75,30 @@ addEventListener('resize', () => {
 });
 
 // ---------- Lumières ----------
-scene.add(new THREE.HemisphereLight(0xffffff, 0x667788, 1.6));
-const sun = new THREE.DirectionalLight(0xffffff, 1.4);
-// Même direction que (6, 12, 4), mais assez loin pour que toute la grande salle fasse de l'ombre
-sun.position.set(15, 30, 10);
+// Réglages habituels ; une salle peut avoir les siens (`light` dans CONFIG). Appliqués avec la salle, plus bas.
+// Le soleil : même direction que (6, 12, 4), mais assez loin pour que toute la grande salle fasse de l'ombre
+const LIGHT = { ground: 0x667788, ambient: 1.6, sun: 1.4, sunPosition: [15, 30, 10] };
+const sky = new THREE.HemisphereLight(0xffffff);
+const sun = new THREE.DirectionalLight(0xffffff);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024); // zone couverte par les ombres : réglée selon la salle, plus bas
-scene.add(sun);
+scene.add(sky, sun);
 
 // ---------- Carte + joueur ----------
-// La salle dépend du mode (CONFIG.match.rooms) : la salle de TP, ou la grande salle en 3c3
-const arena = new Arena(scene);
-const roomFor = (mode) => CONFIG.match.rooms[mode] ?? 'arena';
+// La salle dépend du mode (CONFIG.match.rooms) : la salle de TP, ou la grande salle en 3c3 ;
+// l'hôte peut aussi choisir la vraie salle de TP, dans tous les modes
+const arena = new Arena({ scene, renderer, camera });
+const roomFor = (mode, choice) => (CONFIG[choice]?.spawns ? choice : CONFIG.match.rooms[mode] ?? 'arena');
 arena.onChange = (r) => {
   // Le soleil éclaire la salle de biais : sa zone d'ombres doit déborder un peu de la salle
   const s = Math.max(r.width, r.length) * 0.63;
   Object.assign(sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s });
   sun.shadow.camera.updateProjectionMatrix();
+  const light = { ...LIGHT, ...r.light };
+  sky.groundColor.set(light.ground);
+  sky.intensity = light.ambient;
+  sun.intensity = light.sun;
+  sun.position.set(...light.sunPosition);
 };
 arena.use('arena');
 const input = new Input(renderer.domElement);
@@ -111,12 +118,15 @@ const drunken = (c) => ({
 });
 
 // Point d'apparition d'un joueur, selon son équipe et sa place dans l'équipe :
-// en 1c1 le 1er point de son équipe, en 2c2 les 2 suivants, en 3c3 les 3
+// en 1c1 le 1er point de son équipe, en 2c2 les 2 suivants, en 3c3 les 3.
+// Salle non symétrique (swapSides) : les équipes échangent leurs côtés une manche sur deux.
 function spawnFor(id) {
   const team = teamOf(id) ?? 'A';
   const order = [[0], [1, 2], [0, 1, 2]][match.teamSize - 1] ?? [0, 1, 2];
   const place = Math.max(0, membersOf(team).sort().indexOf(id));
-  return room.spawns[team][order[place % order.length]];
+  const swap = room.swapSides && match.round > 0 && match.round % 2 === 0;
+  const side = swap ? { A: 'B', B: 'A' }[team] : team;
+  return room.spawns[side][order[place % order.length]];
 }
 
 // ---------- Réseau ----------
@@ -132,9 +142,9 @@ function getRemote(id) {
   return remotes.get(id);
 }
 
-net.onWelcome = ({ id, mode }) => {
+net.onWelcome = ({ id, mode, room: choice }) => {
   if (mode) match.mode = mode;
-  arena.use(roomFor(match.mode)); // 3c3 : grande salle
+  arena.use(roomFor(match.mode, choice)); // 3c3 : grande salle, sauf si l'hôte a choisi la vraie salle
   player.respawn(spawnFor(id));
   match.rename(ui.myName); // on donne son nom aux autres
 };
@@ -220,7 +230,7 @@ function startSolo(roomKey = 'arena') {
   match.solo = true; // tableau de fin de partie : « Toi » contre « Mannequin »
   net.myId = 'p0';
   match.setMode('1v1');
-  arena.use(roomKey); // la salle de TP, ou la grande salle pour la visiter
+  arena.use(roomKey); // la salle de TP, ou une autre salle pour la visiter
   teams.set('p1', 'B');
   names.set('p1', 'le mannequin'); // « Tu as éliminé le mannequin ! »
   player.respawn(spawnFor('p0'));
@@ -243,17 +253,18 @@ function updateDummy(dt) {
 
 // ---------- Menu ----------
 const ui = new UI({
-  onHost: (mode) => {
+  onHost: (mode, roomKey) => { // roomKey : 'realRoom' (vraie salle), ou null pour la salle habituelle du mode
     ui.error('');
     ui.showInGame('Création de la partie…');
-    net.host(mode);
+    net.host(mode, roomKey);
     match.setMode(mode);
   },
   onJoin: (code) => { ui.error(''); ui.showInGame('Connexion…'); net.join(code); },
   onSolo: (roomKey) => {
-    ui.showInGame(roomKey === 'bigArena'
-      ? 'Entraînement dans la grande salle (celle du 3c3) : un mannequin bouge en face'
-      : 'Entraînement : un mannequin bouge en face');
+    ui.showInGame({
+      bigArena: 'Entraînement dans la grande salle (celle du 3c3) : un mannequin bouge en face',
+      realRoom: 'Entraînement dans la vraie salle de TP : un mannequin bouge dans l\'allée',
+    }[roomKey] ?? 'Entraînement : un mannequin bouge en face');
     startSolo(roomKey);
   },
   onPlay: () => input.lock(),
@@ -340,12 +351,14 @@ function spectate() {
     ui.setDeathText(`Tu regardes ${nameOf(id)}…`);
   }
   const p = mate.group.position, yaw = mate.group.rotation.y;
-  // On recule derrière lui, mais en restant dans la salle et hors des meubles
+  // On recule derrière lui, jusqu'au premier mur ou meuble : rien ne doit le cacher
   const maxX = room.width / 2 - 0.3, maxZ = room.length / 2 - 0.3;
-  for (let d = 3.2; d >= 0.4; d -= 0.2) {
-    camera.position.set(p.x + Math.sin(yaw) * d, p.y + 1.2 + d * 0.45, p.z + Math.cos(yaw) * d);
-    const inside = Math.abs(camera.position.x) < maxX && Math.abs(camera.position.z) < maxZ;
-    if (inside && !arena.colliders.some((c) => c.containsPoint(camera.position))) break;
+  const eye = new THREE.Vector3();
+  for (let d = 0.4; d <= 3.2; d += 0.1) {
+    eye.set(p.x + Math.sin(yaw) * d, p.y + 1.2 + d * 0.45, p.z + Math.cos(yaw) * d);
+    const outside = Math.abs(eye.x) > maxX || Math.abs(eye.z) > maxZ;
+    if (d > 0.4 && (outside || arena.colliders.some((c) => c.containsPoint(eye)))) break;
+    camera.position.copy(eye);
   }
   camera.lookAt(p.x, p.y + 1.5, p.z);
 }

@@ -1,15 +1,18 @@
 // La carte : salles de TP d'électronique, low-poly.
 //  - la salle de TP (CONFIG.arena) : 1c1, 2c2 et entraînement ;
 //  - la grande salle (CONFIG.bigArena) : 3c3. Trois allées séparées par de grandes étagères,
-//    un abri devant chaque zone de départ et une baie de serveurs au centre.
-// Chaque salle est symétrique par demi-tour autour du centre : les deux équipes sont à égalité.
-// Une seule salle est affichée à la fois ; la grande n'est construite que la première fois qu'on y va.
+//    un abri devant chaque zone de départ et une baie de serveurs au centre ;
+//  - la vraie salle de TP (CONFIG.realRoom) : au choix, dans tous les modes. Elle est dans realRoom.js.
+// Les deux premières sont symétriques par demi-tour autour du centre : les équipes sont à égalité.
+// Dans la vraie salle, qui ne l'est pas, les équipes changent de côté à chaque manche.
+// Une seule salle est affichée à la fois, et elle n'est construite que la première fois qu'on y va.
 // Les murs et les meubles qui bloquent sont des boîtes alignées sur les axes, rangées dans
 // `arena.colliders` : un seul tableau, partagé par tout le jeu, mis à jour quand on change de salle.
 
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { TEAM_INFO } from './teams.js';
+import { buildRealRoom } from './realRoom.js';
 
 const COLORS = {
   floor: 0xb9c4c9,
@@ -39,23 +42,27 @@ const NEON = new THREE.MeshBasicMaterial({ color: 0xffffff });
 const SCREEN = new THREE.MeshBasicMaterial({ color: COLORS.screen });
 const PANEL = new THREE.MeshBasicMaterial({ color: 0x88ccff });
 
-// La salle en cours : une copie de CONFIG.arena ou de CONFIG.bigArena (dimensions, points d'apparition,
-// trajet du mannequin), avec `key`, son nom dans CONFIG. Le reste du jeu lit la salle ici.
+// La salle en cours : une copie de CONFIG.arena, CONFIG.bigArena ou CONFIG.realRoom (dimensions, points
+// d'apparition, trajet du mannequin), avec `key`, son nom dans CONFIG. Le reste du jeu lit la salle ici.
 export const room = {};
 
 export class Arena {
-  constructor(scene) {
-    this.scene = scene;
+  // renderer et camera : pour préparer l'affichage de la vraie salle sans figer le jeu
+  constructor({ scene, renderer, camera }) {
+    Object.assign(this, { scene, renderer, camera });
     this.colliders = [];    // murs et meubles qui bloquent, dans la salle en cours
     this.rooms = new Map(); // salles déjà construites : nom dans CONFIG → { group, colliders }
     this.onChange = null;   // appelé après chaque changement de salle (zone couverte par les ombres)
   }
 
-  // Passe dans la salle demandée : 'arena' (salle de TP) ou 'bigArena' (grande salle)
+  // Passe dans la salle demandée : 'arena' (salle de TP), 'bigArena' (grande salle) ou 'realRoom' (vraie salle)
   use(key) {
-    if (!FURNISH[key]) key = 'arena';
+    if (!FURNISH[key] && key !== 'realRoom') key = 'arena';
     if (room.key === key) return;
-    if (!this.rooms.has(key)) this.rooms.set(key, buildRoom(this.scene, CONFIG[key], FURNISH[key]));
+    if (!this.rooms.has(key)) {
+      this.rooms.set(key, key === 'realRoom' ? buildRealRoom(this, CONFIG.realRoom)
+        : buildRoom(this.scene, CONFIG[key], FURNISH[key]));
+    }
     for (const [k, r] of this.rooms) r.group.visible = k === key;
     this.colliders.splice(0, this.colliders.length, ...this.rooms.get(key).colliders);
     for (const k of Object.keys(room)) delete room[k];
