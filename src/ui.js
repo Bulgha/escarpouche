@@ -34,11 +34,12 @@ export class UI {
     nameBox.addEventListener('change', () => { nameBox.value = cleanName(nameBox.value); onRename(nameBox.value); });
     nameBox.addEventListener('keydown', (e) => { if (e.key === 'Enter') nameBox.blur(); });
 
-    // "Créer une partie" affiche le choix du mode, puis on crée la partie
+    // "Créer une partie" affiche le choix de la salle et du mode, puis on crée la partie
     $('btn-host').onclick = () => { $('mode-choice').classList.toggle('hidden'); $('solo-choice').classList.add('hidden'); };
-    $('btn-1v1').onclick = () => onHost('1v1');
-    $('btn-2v2').onclick = () => onHost('2v2');
-    $('btn-3v3').onclick = () => onHost('3v3'); // dans la grande salle
+    const chosenRoom = () => ($('opt-real-room').checked ? 'realRoom' : null); // null : la salle habituelle du mode
+    $('btn-1v1').onclick = () => onHost('1v1', chosenRoom());
+    $('btn-2v2').onclick = () => onHost('2v2', chosenRoom());
+    $('btn-3v3').onclick = () => onHost('3v3', chosenRoom()); // sinon dans la grande salle
     $('btn-start').onclick = onStart;
     this.onTeam = onTeam;
     $('btn-join').onclick = () => {
@@ -51,6 +52,7 @@ export class UI {
     $('btn-solo').onclick = () => { $('solo-choice').classList.toggle('hidden'); $('mode-choice').classList.add('hidden'); };
     $('btn-solo-small').onclick = () => onSolo('arena');
     $('btn-solo-big').onclick = () => onSolo('bigArena');
+    $('btn-solo-real').onclick = () => onSolo('realRoom');
     $('btn-play').onclick = onPlay;
     $('btn-train').onclick = onTrain;     // entraînement : le choix n'a pas de compte à rebours
     $('btn-rematch').onclick = onRematch; // fin de partie : seul l'hôte a ce bouton

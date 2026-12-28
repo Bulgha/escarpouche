@@ -36,6 +36,23 @@ export const CONFIG = {
     },
     dummy: { z: -9.5, swing: 4 },
   },
+  realRoom: {              // Vraie salle de TP, d'après un scan (salles 113 et 112) : au choix, dans tous les modes
+    scale: 1.2,            // agrandie de 20 % : à taille réelle, on passe à peine entre les paillasses
+    width: 21.8,           // dimensions une fois agrandie, couloir compris
+    length: 11.4,
+    wallHeight: 3.92,
+    swapSides: true,       // elle n'est pas symétrique : les équipes changent de côté à chaque manche
+    // Lumière des joueurs et des objets (la salle a la sienne, dans son modèle) : le sol et les murs orange
+    // la réchauffent, et elle tombe presque droit du plafond
+    light: { ground: 0xa88a70, ambient: 1.9, sun: 1.5, sunPosition: [6, 30, 4] },
+    kidJumps: true,        // l'enfant de Gaspouille saute sur les tables : les rangées sont trop longues à contourner
+    spawns: {
+      // Chaque équipe démarre dans une salle, cachée de l'autre par le panneau central de la cloison
+      A: [{ x: -9.9, z: 1.9, yaw: -Math.PI / 2 }, { x: -9.4, z: 1.35, yaw: -Math.PI / 2 }, { x: -9.4, z: 2.45, yaw: -Math.PI / 2 }], // 113
+      B: [{ x: 9, z: 1.9, yaw: Math.PI / 2 }, { x: 8, z: 2.45, yaw: Math.PI / 2 }, { x: 8, z: 1.35, yaw: Math.PI / 2 }],            // 112
+    },
+    dummy: { z: -2.1, swing: 7 }, // le mannequin va et vient dans l'allée, le long du mur du couloir
+  },
 
   // Armes. Vitesses en m/s, rayons de collision en m.
   weapons: {

@@ -5,9 +5,11 @@
 // - Julien, Mael, Victor et Gilles n'ont pas (encore) de modèle : forme simple avec leur visage.
 // - Objets facultatifs (générateur, pince à ramasser de « Fin de séance ») : s'ils sont absents,
 //   la forme simple dessinée par le code est gardée.
+// - Vraie salle de TP (salle_tp.glb) : chargée seulement quand on y va (voir realRoom.js).
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 const BASE = 'models/';
@@ -59,6 +61,25 @@ function loadModel(loader, name, file, attempt) {
     () => { /* fichier absent : on garde la forme simple */ });
 }
 
+// Charge une salle détaillée et l'image de ses reflets, avec les mêmes précautions, puis appelle
+// onLoad(gltf, reflets). Si un fichier manque, onLoad n'est pas appelé : la salle garde sa version simple.
+export function loadRoomModel(file, reflectionsFile, onLoad, attempt = 1) {
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // le fichier est compressé (meshopt)
+  const images = new THREE.TextureLoader();
+  Promise.all([loader.loadAsync(BASE + file), images.loadAsync(BASE + reflectionsFile)]).then(([gltf, reflections]) => {
+    if (!hasAllTextures(gltf) && attempt < 5) {
+      console.warn(`Textures de ${file} non chargées, nouvel essai…`);
+      whenVisible(1500 * attempt, () => loadRoomModel(file, reflectionsFile, onLoad, attempt + 1));
+      return;
+    }
+    reflections.flipY = false;
+    reflections.generateMipmaps = false;
+    reflections.minFilter = THREE.LinearFilter;
+    console.info(`Salle chargée : ${file}`);
+    onLoad(gltf, reflections);
+  }, () => console.warn(`${file} n'a pas pu être chargé : la salle reste en version simple.`));
+}
+
 // Vrai si chaque matériau qui doit avoir une image (texture) l'a bien reçue
 function hasAllTextures(gltf) {
   const defs = gltf.parser.json.materials ?? [];
@@ -68,6 +89,7 @@ function hasAllTextures(gltf) {
     for (const m of [].concat(o.material)) {
       const def = defs[gltf.parser.associations.get(m)?.materials];
       if (def?.pbrMetallicRoughness?.baseColorTexture && !m.map) ok = false;
+      if (def?.occlusionTexture && !m.aoMap) ok = false; // la lumière de la salle
     }
   });
   return ok;

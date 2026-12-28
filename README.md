@@ -10,7 +10,7 @@ Jeu de tir 3D en 1 contre 1, 2 contre 2 ou 3 contre 3, dans le navigateur, dans 
 - Les autres le tapent dans **Rejoindre**.
 - En 2 contre 2 et en 3 contre 3, chacun choisit son équipe (Bleus ou Rouges) dans le salon, puis l'hôte clique
   sur **Lancer la partie** quand les deux équipes sont complètes.
-- **Entraînement solo** : contre un mannequin qui bouge, dans la salle de TP ou dans la grande salle.
+- **Entraînement solo** : contre un mannequin qui bouge, dans la salle de TP, la grande salle ou la vraie salle.
   Le choix du personnage n'a pas de limite de temps : on lance la manche avec le bouton **Lancer l'entraînement**.
   **Échap** propose de retourner au menu (« Non, rester » reprend l'entraînement).
 - Avant chaque manche : 5 secondes pour choisir son personnage et son arme, puis la manche démarre toute seule.
@@ -29,10 +29,20 @@ sous « ÉLIMINÉ » quand on regarde un coéquipier, et dans le tableau de fin 
 |---|---|---|
 | Salle de TP (20 × 28 m) | 1 contre 1, 2 contre 2 | Paillasses, armoires et une paillasse au centre |
 | Grande salle (30 × 40 m) | 3 contre 3 | Deux fois plus de place. Deux rangées de grandes étagères font trois allées (gauche, centre, droite), avec un passage étroit au milieu de chaque rangée. Une baie de serveurs au centre. Chaque équipe part d'une zone peinte au sol à sa couleur, abritée derrière une grande étagère : les deux équipes ne se voient pas en début de manche |
+| Vraie salle de TP (22 × 11 m) | Tous, si l'hôte coche « Jouer dans la vraie salle de TP » en créant la partie | Les salles 113 et 112 et leur bout de couloir, refaites d'après un scan 3D et agrandies de 20 % pour pouvoir circuler. On passe d'une salle à l'autre par la cloison ouverte, par le couloir ou en sautant sur les paillasses. Chaque équipe part d'une salle, cachée derrière le panneau central de la cloison |
 
-Les deux salles sont symétriques (demi-tour autour du centre) : aucune équipe n'est avantagée.
+Les deux premières salles sont symétriques (demi-tour autour du centre) : aucune équipe n'est avantagée.
+La vraie salle ne l'est pas : les équipes y changent de côté à chaque manche.
 Les meubles sont placés dans `src/map.js` ; les dimensions, les points de départ et la salle de chaque mode
-sont dans `src/config.js` (`arena`, `bigArena` et `match.rooms`).
+sont dans `src/config.js` (`arena`, `bigArena`, `realRoom` et `match.rooms`).
+
+### La vraie salle de TP
+- `src/realRoom.js` : ce qui bloque les joueurs et les tirs (liste `SOLIDS`, en mètres réels) et l'éclairage.
+- `public/models/salle_tp.glb` (la salle) et `salle_tp_reflets.webp` (ce qui se reflète dedans) : téléchargés
+  seulement quand on va dans cette salle. En attendant, ou s'ils manquent, on joue dans une version simple
+  faite de boîtes, avec exactement les mêmes obstacles.
+- La lumière est calculée d'avance et rangée dans le modèle : si on déplace un meuble dans Blender, il faut
+  refaire ce calcul (et déplacer son obstacle dans `SOLIDS`).
 
 ## Personnages
 | Personnage | A | E |

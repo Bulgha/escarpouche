@@ -108,11 +108,14 @@
       <!-- Écran d'accueil -->
       <div id="lobby" class="panel">
         <button id="btn-host">Créer une partie</button>
-        <!-- Choix du mode, affiché après "Créer une partie" -->
-        <div id="mode-choice" class="row hidden">
-          <button id="btn-1v1">1 contre 1</button>
-          <button id="btn-2v2">2 contre 2</button>
-          <button id="btn-3v3" title="Dans la grande salle">3 contre 3</button>
+        <!-- Choix de la salle et du mode, affiché après "Créer une partie" -->
+        <div id="mode-choice" class="hidden">
+          <label class="option"><input type="checkbox" id="opt-real-room" /> Jouer dans la vraie salle de TP (113 et 112)</label>
+          <div class="row">
+            <button id="btn-1v1">1 contre 1</button>
+            <button id="btn-2v2">2 contre 2</button>
+            <button id="btn-3v3" title="Dans la grande salle, sauf si la case est cochée">3 contre 3</button>
+          </div>
         </div>
         <div class="row">
           <input id="code-input" maxlength="5" placeholder="CODE" autocomplete="off" />
@@ -123,6 +126,7 @@
         <div id="solo-choice" class="row hidden">
           <button id="btn-solo-small" class="secondary">Salle de TP</button>
           <button id="btn-solo-big" class="secondary">Grande salle (3c3)</button>
+          <button id="btn-solo-real" class="secondary" title="Salles 113 et 112, d'après le scan">Vraie salle</button>
         </div>
       </div>
 

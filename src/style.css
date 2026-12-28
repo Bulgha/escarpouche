@@ -78,6 +78,8 @@ button {
 button:hover { filter: brightness(1.1); }
 button.secondary { background: #4a5568; }
 #mode-choice button, #solo-choice button { flex: 1; } /* boutons de même largeur sur la ligne */
+#mode-choice .option { margin: 0 0 10px; }              /* case « vraie salle », au-dessus des modes */
+#mode-choice .option input { flex: none; }
 button.danger { background: #d64545; }
 
 /* Fenêtre « Êtes-vous sûr de vouloir retourner au menu ? », au-dessus du menu et des autres écrans */

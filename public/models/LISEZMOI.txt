@@ -8,6 +8,10 @@ Pour les refaire après avoir modifié un modèle d'origine, voir le README (sec
 Julien, Mael, Victor et Gilles n'ont pas encore de modèle : ils ont une forme simple avec leur
 visage (photo pour Julien, Mael et Victor, dessin provisoire pour Gilles).
 
+Vraie salle de TP (voir le README, section « Salles ») :
+  salle_tp.glb            salles 113 et 112 et leur couloir, avec leur lumière
+  salle_tp_reflets.webp   image de la salle, pour les reflets
+
 Objets facultatifs — dépose-les ici, le jeu les utilise à la place des formes simples :
   generateur.glb   générateur de tension de Hugues
   pince.glb        pinces à ramasser de « Fin de séance » (Hugues) : Pince3D.step converti en .glb

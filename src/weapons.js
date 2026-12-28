@@ -26,6 +26,7 @@ export const WEAPON_NAMES = {
 };
 
 const CABLE_PIECES = 16; // nombre de tronçons du câble lancé
+const MAX_STEP = 0.15;   // un projectile avance par petits pas (m) : il ne saute pas par-dessus une cloison fine
 const UP = new THREE.Vector3(0, 1, 0);
 const tmp = new THREE.Vector3();
 
@@ -184,7 +185,7 @@ export class Projectile {
     }
 
     this.prev.copy(this.pos);
-    this.pos.addScaledVector(this.vel, dt);
+    const touched = this.move(dt, colliders); // avance, jusqu'au décor s'il est sur le trajet
     this.mesh.position.copy(this.pos);
     if (this.weapon === 'capacitor') {
       this.mesh.rotateOnAxis(this.spinAxis, dt * 13);
@@ -195,24 +196,35 @@ export class Projectile {
     }
 
     if (this.weapon === 'capacitor') {
-      // Explose en redescendant à 1 m du sol ; rebondit sur les murs et le plafond
-      const W = CONFIG.weapons.capacitor;
-      if (this.vel.y < 0 && this.pos.y <= W.burstHeight) this.detonate();
-      else this.bounce(colliders);
       // Petites étincelles bleues derrière lui
       this.sparkTimer += dt;
       if (this.sparkTimer > 0.04) {
         this.sparkTimer = 0;
         particles.burst(this.pos, { color: 0x9fd8ff, count: 2, speed: 1.2, size: 0.035, life: 0.25, gravity: 0 });
       }
-    } else if (this.hitsWorld(colliders)) { // Collision avec le décor
+    } else if (touched) { // Collision avec le décor
       if (this.weapon === 'boomerang') this.returning = true; // il rebondit et revient
       else if (this.weapon === 'coax') { // le bout du câble claque contre le décor et revient
-        if (!this.returning) particles.burst(this.pos, { color: 0xd2d4d8, count: 6, speed: 2.5, size: 0.04, life: 0.3 });
+        particles.burst(this.pos, { color: 0xd2d4d8, count: 6, speed: 2.5, size: 0.04, life: 0.3 });
         this.retract();
       } else { this.dead = true; this.hitWorld = true; } // (pour l'effet d'impact)
     }
     if (this.age > 5) { if (this.weapon === 'capacitor') this.detonate(); else this.dead = true; }
+  }
+
+  // Avance pendant dt. Renvoie true si le projectile touche le décor : il est alors arrêté juste là.
+  // Boomerang et câble qui reviennent : rien ne les arrête.
+  move(dt, colliders) {
+    const steps = Math.max(1, Math.ceil((this.vel.length() * dt) / MAX_STEP));
+    for (let i = 0; i <= steps && !this.dead; i++) { // i = 0 : le point de départ (tireur collé à un mur)
+      if (i > 0) this.pos.addScaledVector(this.vel, dt / steps);
+      if (this.weapon === 'capacitor') {
+        // Explose en redescendant à 1 m du sol ; rebondit sur les murs et le plafond
+        if (this.vel.y < 0 && this.pos.y <= CONFIG.weapons.capacitor.burstHeight) this.detonate();
+        else this.bounce(colliders);
+      } else if (!this.returning && this.hitsWorld(colliders)) return true;
+    }
+    return false;
   }
 
   // Le câble ondule comme un fouet en partant (l'onde s'efface quand il se tend),
