@@ -265,7 +265,7 @@ export class Match {
       if (msg.teams) setTeams(msg.teams);
       this.takeNames(msg.names);
     }
-    this.ui.setScore(this.wins[this.myTeam] ?? 0, this.wins[this.otherTeam] ?? 0); // manches gagnées
+    this.ui.setScore(this.wins[this.myTeam] ?? 0, this.wins[this.otherTeam] ?? 0, this.myTeam); // manches gagnées
     const won = this.winner === this.myTeam;
 
     switch (msg.phase) {
@@ -356,7 +356,7 @@ export class Match {
   playerName(id) {
     if (this.solo) return id === this.myId ? 'Toi' : 'Mannequin';
     const name = `${nameOf(id)}${id === 'p0' ? ' (hôte)' : ''}`;
-    return id === this.myId ? `${name} — toi` : name;
+    return id === this.myId ? `${name}, toi` : name;
   }
 
   // Coéquipiers encore en vie (pour la caméra du joueur éliminé en 2c2 et 3c3)

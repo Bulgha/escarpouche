@@ -6,12 +6,14 @@
 
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
+import { settings, onSetting } from './settings.js';
 
 class Sfx {
   init(camera) {
     this.camera = camera;
     this.ctx = null;
     this.hums = new Set();
+    onSetting((name) => name === 'volume' && this.setVolume());
     const unlock = () => this.unlock();
     addEventListener('pointerdown', unlock);
     addEventListener('keydown', unlock);
@@ -26,7 +28,7 @@ class Sfx {
     if (!this.ctx) {
       this.ctx = new AudioContext();
       this.master = this.ctx.createGain();
-      this.master.gain.value = CONFIG.audio.volume;
+      this.setVolume();
       this.master.connect(this.ctx.destination);
       this.noiseBuffer = this.makeNoise();
     }
@@ -36,7 +38,12 @@ class Sfx {
   toggleMute() {
     if (!this.master) return;
     this.muted = !this.muted;
-    this.master.gain.value = this.muted ? 0 : CONFIG.audio.volume;
+    this.setVolume();
+  }
+
+  // Volume de l'écran « Réglages » (50 % : le volume prévu)
+  setVolume() {
+    if (this.master) this.master.gain.value = this.muted ? 0 : CONFIG.audio.volume * 2 * (settings.volume / 100);
   }
 
   makeNoise() {
@@ -277,6 +284,19 @@ class Sfx {
       case 'block':
         this.tone(2000, 0.18, { ...o, type: 'triangle', vol: 0.25 });
         this.tone(3100, 0.12, { ...o, type: 'triangle', vol: 0.15 });
+        break;
+      // Menus : le fil sous la souris se tend, un petit arc saute, un relais claque
+      case 'wire':
+        this.noise(0.03, { filter: 'bandpass', freq: 5200, q: 4, vol: 0.05 });
+        this.tone(100, 0.12, { type: 'triangle', to: 104, vol: 0.05, attack: 0.02 });
+        break;
+      case 'spark':
+        for (let i = 0; i < 3; i++) this.noise(0.012 + Math.random() * 0.02, { filter: 'highpass', freq: 3000 + Math.random() * 4000, vol: 0.05 + Math.random() * 0.07, delay: i * 0.014 + Math.random() * 0.02, attack: 0.001 });
+        break;
+      case 'relay':
+        this.noise(0.014, { filter: 'bandpass', freq: 2600, q: 2, vol: 0.4, attack: 0.001 });
+        this.noise(0.03, { filter: 'bandpass', freq: 900, q: 3, vol: 0.4, delay: 0.012, attack: 0.001 });
+        for (let i = 0; i < 6; i++) this.noise(0.015, { filter: 'highpass', freq: 2500 + Math.random() * 5000, vol: 0.12 * (1 - i / 7), delay: 0.02 + i * 0.022 + Math.random() * 0.02, attack: 0.001 });
         break;
       // Manches
       case 'tick':

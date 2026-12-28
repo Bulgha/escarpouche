@@ -3,6 +3,8 @@
 // Sur un clavier AZERTY : Z = "KeyW", Q = "KeyA", S = "KeyS", D = "KeyD",
 // A = "KeyQ" (capacité 1), E = "KeyE" (capacité 2).
 
+import { settings } from './settings.js';
+
 export const KEYS = {
   forward: 'KeyW',   // Z en AZERTY
   left: 'KeyA',      // Q en AZERTY
@@ -66,9 +68,10 @@ export class Input {
 
   isDown(action) { return this.down.has(KEYS[action]); }
 
-  // Récupère le mouvement de souris accumulé depuis la dernière image
+  // Récupère le mouvement de souris accumulé depuis la dernière image, selon la sensibilité choisie
   consumeMouse() {
-    const d = { x: this.mouseDX, y: this.mouseDY };
+    const k = settings.sensitivity / 100; // écran « Réglages »
+    const d = { x: this.mouseDX * k, y: this.mouseDY * k };
     this.mouseDX = this.mouseDY = 0;
     return d;
   }

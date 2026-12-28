@@ -8,6 +8,7 @@
   </head>
   <body>
     <div id="hud">
+      <div id="shade"></div><!-- ombre douce aux bords, pour lire l'affichage même dans une salle claire -->
       <div id="crosshair"></div>
       <div id="hitmarker"></div>
       <div id="damage-flash"></div>
@@ -54,41 +55,42 @@
           </g>
         </svg>
       </div>
-      <div id="fx-frozen">TIERS TEMPS<small>Tu es figé : tu peux seulement tourner la tête</small></div>
-      <div id="fx-drunk">JÄGERBOMB !<small>Tu es bourré : ta souris est inversée</small></div>
+      <div id="fx-frozen" class="state"><b>Tiers temps</b><small>Tu es figé : tu peux seulement tourner la tête</small></div>
+      <div id="fx-drunk" class="state"><b>Jägerbomb !</b><small>Tu es bourré : ta souris est inversée</small></div>
       <!-- Perruque d'Arthur (Cheveux roux) : ses mèches cachent le haut et les côtés de l'écran -->
       <div id="fx-wig"><small>La perruque d'Arthur te tombe sur les yeux !</small></div>
       <div id="question" class="hidden">
-        <div id="q-head">QUESTION DE MERDE <span id="q-timer"></span></div>
+        <div id="q-head">Question de merde <span id="q-timer"></span></div>
         <div id="q-text"></div>
         <div id="q-answers"></div>
         <small id="q-note"></small>
       </div>
-      <div id="fx-sleep">Zzz…<small>Tu as bu le GHB de Gaspouille</small></div>
-      <!-- Fin de séance (Hugues) : consigne, puis barre pour se détacher de la chaise -->
+      <div id="fx-sleep" class="state"><b>Zzz…</b><small>Tu as bu le GHB de Gaspouille</small></div>
+      <!-- Fin de séance (Hugues) : consigne, puis signal à faire monter pour se détacher de la chaise -->
       <div id="task"></div>
       <div id="untie">
-        <b>LIGOTÉ !</b>
-        <div id="untie-bar"><div id="untie-fill"></div><span id="untie-pct">0 %</span></div>
-        <small id="untie-text"></small>
+        <b>Clique vite pour te détacher</b>
+        <canvas id="untie-wave" aria-hidden="true"></canvas>
+        <small><span id="untie-pct"></span><span id="untie-text"></span></small>
       </div>
-      <div id="score"><span id="score-me">0</span> — <span id="score-them">0</span></div>
+      <div id="score"><span id="score-me">0</span><i></i><span id="score-them">0</span></div>
       <div id="killmsg"></div>
-      <div id="banner"></div>
-      <div id="death">ÉLIMINÉ<small id="death-text">Fin de la manche…</small></div>
+      <div id="banner"><b class="sign"></b></div>
+      <div id="death"><b class="sign">Éliminé</b><small id="death-text">Fin de la manche…</small></div>
       <div id="click-hint">Clique pour viser</div>
       <div id="gl-lost">L'affichage 3D s'est coupé : la mémoire de la carte graphique est pleine.<br>
         Ferme les autres onglets du jeu, puis appuie sur <b>F5</b> pour recharger.</div>
 
+      <!-- La vie : un signal qui ondule tant qu'il en reste -->
       <div id="health">
-        <div id="health-bar"><div id="health-fill"></div></div>
         <span id="health-text">100</span>
+        <canvas id="health-wave" aria-hidden="true"></canvas>
+        <div class="small" id="character-name"></div>
       </div>
 
       <div id="weapon">
-        <div id="charge"><div id="charge-fill"></div></div>
-        <span id="weapon-name"></span> <small id="weapon-status"></small>
-        <div class="small" id="character-name"></div>
+        <div class="weapon-line"><small id="weapon-status"></small><span id="weapon-name"></span></div>
+        <canvas id="charge-wave" aria-hidden="true"></canvas>
       </div>
 
       <div id="abilities"></div>
@@ -97,89 +99,178 @@
       <div id="debug"></div>
     </div>
 
-    <div id="menu">
-      <h1>ESCARPOUCHE</h1>
-
-      <!-- Nom montré aux autres joueurs (salon, éliminations, tableau de fin), gardé par le navigateur -->
-      <label class="name-field">Ton nom
-        <input id="name-input" maxlength="16" placeholder="Joueur" autocomplete="off" spellcheck="false" />
-      </label>
-
-      <!-- Écran d'accueil -->
-      <div id="lobby" class="panel">
-        <button id="btn-host">Créer une partie</button>
-        <!-- Choix de la salle et du mode, affiché après "Créer une partie" -->
-        <div id="mode-choice" class="hidden">
-          <label class="option"><input type="checkbox" id="opt-real-room" /> Jouer dans la vraie salle de TP (113 et 112)</label>
-          <div class="row">
-            <button id="btn-1v1">1 contre 1</button>
-            <button id="btn-2v2">2 contre 2</button>
-            <button id="btn-3v3" title="Dans la grande salle, sauf si la case est cochée">3 contre 3</button>
+    <!-- Tous les menus. Leur décor est la vraie salle, la nuit : une image par lumière, additionnées (electric/night.js) -->
+    <div id="screens">
+      <div id="backdrop" aria-hidden="true">
+        <div class="stage">
+          <div id="night">
+            <img data-light="room" src="./assets/menu/room.webp" alt="" />
+            <img data-light="bare" data-at style="--l: -1.25; --t: 13.438; --w: 55; --h: 30.312" src="./assets/menu/bare.webp" alt="" />
+            <img data-light="sign" data-at style="--l: 49.375; --t: -8.438; --w: 60.625; --h: 29.167" src="./assets/menu/sign.webp" alt="" />
+            <img data-light="win" data-at style="--l: 3.75; --t: -6.25; --w: 63.75; --h: 53.75" src="./assets/menu/win.webp" alt="" />
+            <img data-light="lose" data-at style="--l: 3.75; --t: -6.25; --w: 63.75; --h: 53.75" src="./assets/menu/lose.webp" alt="" />
+            <img data-light="title" src="./assets/menu/title.webp" alt="" />
+            <img data-light="surge" src="./assets/menu/title.webp" alt="" />
+            <img data-light="flash" src="./assets/menu/flash.webp" alt="" />
+            <canvas data-scope style="left: -0.04rem"></canvas>
+            <canvas data-scope style="left: 53.8rem"></canvas>
+            <canvas data-scope style="left: 117.4rem"></canvas>
           </div>
         </div>
-        <div class="row">
-          <input id="code-input" maxlength="5" placeholder="CODE" autocomplete="off" />
-          <button id="btn-join">Rejoindre</button>
-        </div>
-        <button id="btn-solo" class="secondary">Entraînement solo</button>
-        <!-- Choix de la salle, affiché après "Entraînement solo" -->
-        <div id="solo-choice" class="row hidden">
-          <button id="btn-solo-small" class="secondary">Salle de TP</button>
-          <button id="btn-solo-big" class="secondary">Grande salle (3c3)</button>
-          <button id="btn-solo-real" class="secondary" title="Salles 113 et 112, d'après le scan">Vraie salle</button>
-        </div>
       </div>
 
-      <!-- Affiché une fois la partie créée / rejointe -->
-      <div id="ingame" class="panel hidden">
-        <p id="lobby-msg"></p>
-        <!-- 2c2, 3c3 : composition des équipes -->
-        <div id="teams" class="teams hidden"></div>
-        <button id="btn-start" class="hidden">Lancer la partie</button>
-        <button id="btn-play" class="hidden">Reprendre</button>
-        <button id="btn-quit" class="secondary hidden">Retour au menu</button>
+      <div id="menu">
+        <h1 class="hidden-text">Escarpouche</h1>
+
+        <!-- Accueil : le menu tient sur la première feuille du tableau -->
+        <section id="lobby" class="stage view">
+          <div class="column home">
+            <!-- Nom montré aux autres joueurs (salon, éliminations, tableau de fin), gardé par le navigateur -->
+            <label class="row name">Ton nom
+              <input id="name-input" maxlength="16" placeholder="Joueur" autocomplete="off" spellcheck="false" />
+            </label>
+            <button id="btn-host" class="row" data-signal="square">Créer une partie</button>
+            <div class="row" data-signal="serial" data-text="">
+              <button id="btn-join">Rejoindre</button>
+              <input id="code-input" data-code maxlength="5" placeholder="Code" aria-label="Code de la partie" autocomplete="off" spellcheck="false" />
+            </div>
+            <button id="btn-solo" class="row" data-signal="triangle">Entraînement</button>
+            <button id="btn-settings" class="row" data-signal="am">Réglages</button>
+            <p id="error" class="error" role="alert"></p>
+          </div>
+        </section>
+
+        <!-- Créer une partie : une feuille du tableau par choix -->
+        <section id="mode-choice" class="stage view hidden">
+          <h2 class="sign">Créer une partie</h2>
+          <button class="back" data-back data-signal="flat"><kbd>Échap</kbd>Retour</button>
+          <div class="leaf one" role="radiogroup" aria-label="Salle">
+            <h3>Salle</h3>
+            <button id="opt-usual-room" class="row option" role="radio" aria-checked="true" data-signal="sine">
+              <span>Salle habituelle<small>Agrandie pour le 3 contre 3</small></span></button>
+            <button id="opt-real-room" class="row option" role="radio" aria-checked="false" data-signal="sine">
+              <span>Vraie salle de TP<small>Les salles 113 et 112, d'après le scan</small></span></button>
+          </div>
+          <div class="leaf two" role="radiogroup" aria-label="Équipes">
+            <h3>Équipes</h3>
+            <button id="btn-1v1" class="row option" role="radio" aria-checked="true" data-mode="1v1" data-signal="pwm" data-duty="0.17">1 contre 1</button>
+            <button id="btn-2v2" class="row option" role="radio" aria-checked="false" data-mode="2v2" data-signal="pwm" data-duty="0.33">2 contre 2</button>
+            <button id="btn-3v3" class="row option" role="radio" aria-checked="false" data-mode="3v3" data-signal="pwm" data-duty="0.5">3 contre 3</button>
+          </div>
+          <div class="leaf three">
+            <h3 id="plan-name">Salle de TP</h3>
+            <div id="plan"></div>
+            <button id="btn-create" class="row main" data-signal="square">Créer la partie</button>
+          </div>
+        </section>
+
+        <!-- Entraînement : une salle par feuille -->
+        <section id="solo-choice" class="stage view hidden">
+          <h2 class="sign">Entraînement</h2>
+          <button class="back" data-back data-signal="flat"><kbd>Échap</kbd>Retour</button>
+          <button id="btn-solo-small" class="leaf one room-card" data-signal="sine" data-room="arena">
+            <span class="card-plan"></span><span class="row main" data-wire>Salle de TP</span><small>Des tables, de l'espace, rien pour se cacher longtemps.</small></button>
+          <button id="btn-solo-big" class="leaf two room-card" data-signal="triangle" data-room="bigArena">
+            <span class="card-plan"></span><span class="row main" data-wire>Grande salle</span><small>Celle du 3 contre 3 : deux fois plus grande, avec des étagères.</small></button>
+          <button id="btn-solo-real" class="leaf three room-card" data-signal="charge" data-room="realRoom">
+            <span class="card-plan"></span><span class="row main" data-wire>Vraie salle</span><small>Les salles 113 et 112, d'après le scan. On peut sauter sur les tables.</small></button>
+        </section>
+
+        <!-- Réglages, depuis l'accueil ou en pause -->
+        <section id="settings" class="stage view hidden">
+          <h2 class="sign">Réglages</h2>
+          <button class="back" data-back data-signal="flat"><kbd>Échap</kbd>Retour</button>
+          <div class="leaf one">
+            <h3>Son et souris</h3>
+            <label class="slider">Volume<output id="out-volume"></output>
+              <input id="opt-volume" type="range" min="0" max="100" step="5" /></label>
+            <label class="slider">Sensibilité<output id="out-sensitivity"></output>
+              <input id="opt-sensitivity" type="range" min="20" max="300" step="5" /></label>
+            <label class="switch">Inverser l'axe Y<input id="opt-invert-y" type="checkbox" role="switch" /></label>
+            <label class="switch">Effets électriques<input id="opt-electric" type="checkbox" role="switch" /></label>
+            <label class="switch">Compteur d'images<input id="opt-counter" type="checkbox" role="switch" /></label>
+          </div>
+          <div class="leaf two keys">
+            <h3>Se déplacer, tirer</h3>
+            <p><span><kbd data-key="KeyW">Z</kbd><kbd data-key="KeyA">Q</kbd><kbd data-key="KeyS">S</kbd><kbd data-key="KeyD">D</kbd></span>Marcher</p>
+            <p><span><kbd data-key="Space" class="wide">Espace</kbd></span>Sauter</p>
+            <p><span><kbd class="mouse" data-key="Mouse"></kbd></span>Viser</p>
+            <p><span><kbd class="mouse left" data-key="Mouse0"></kbd></span>Tirer, maintenir pour charger</p>
+          </div>
+          <div class="leaf three keys">
+            <h3>Le reste</h3>
+            <p><span><kbd data-key="KeyQ">A</kbd></span>Première capacité</p>
+            <p><span><kbd data-key="KeyE">E</kbd></span>Seconde capacité</p>
+            <p><span><kbd data-key="Digit1">1</kbd><kbd data-key="Digit2">2</kbd></span>Répondre à Victor</p>
+            <p><span><kbd data-key="KeyM">M</kbd></span>Couper le son</p>
+            <p><span><kbd data-key="Escape" class="wide">Échap</kbd></span>Pause</p>
+          </div>
+        </section>
+
+        <!-- Affiché une fois la partie créée / rejointe : code, équipes, attente -->
+        <section id="ingame" class="stage view hidden">
+          <h2 class="sign">Salon</h2>
+          <button class="back" id="btn-leave-lobby" data-signal="flat">Quitter le salon</button>
+          <div id="team-A" class="leaf one team" style="--team: var(--blue)"></div>
+          <div class="leaf two lobby-code">
+            <h3 id="code-label">Code de la partie</h3>
+            <button id="lobby-code" title="Copier le code"></button>
+            <p id="lobby-msg"></p>
+            <button id="btn-start" class="row main hidden" data-signal="square">Lancer la partie</button>
+          </div>
+          <div id="team-B" class="leaf three team" style="--team: var(--red)"></div>
+        </section>
+
+        <!-- Pause (Échap) : par-dessus le jeu -->
+        <section id="pause" class="stage view hidden">
+          <div class="column paused">
+            <h2 class="sign">Pause</h2>
+            <button id="btn-play" class="row" data-signal="sine">Reprendre</button>
+            <button id="btn-pause-settings" class="row" data-signal="am">Réglages</button>
+            <button id="btn-quit" class="row hidden" data-signal="damped">Retour au menu</button>
+          </div>
+        </section>
       </div>
 
-      <p id="error" class="error"></p>
-      <label class="option"><input type="checkbox" id="opt-invert-y" /> Inverser l'axe Y de la souris</label>
-      <p class="small">ZQSD : se déplacer · Espace : sauter · Souris : viser · Échap : pause</p>
-    </div>
-
-    <!-- Écran de choix avant chaque manche -->
-    <div id="pick" class="overlay hidden">
-      <div class="pick-head">
-        <h2 id="pick-title">Manche 1</h2>
-        <div id="pick-timer">5</div>
+      <!-- Écran de choix avant chaque manche -->
+      <div id="pick" class="stage hidden">
+        <h2 id="pick-title" class="sign">Manche 1</h2>
+        <div id="pick-timer" aria-live="off">5</div>
         <!-- Entraînement : pas de compte à rebours, le joueur lance la manche quand il est prêt -->
-        <button id="btn-train" class="hidden">Lancer l'entraînement</button>
+        <button id="btn-train" class="back hidden" data-signal="square">Lancer l'entraînement</button>
+        <div id="pick-characters" class="cards"></div>
+        <div id="pick-weapons" class="cards"></div>
+        <p id="pick-note"></p>
       </div>
-      <h3>Personnage</h3>
-      <div id="pick-characters" class="cards"></div>
-      <h3>Arme</h3>
-      <div id="pick-weapons" class="cards"></div>
-      <p class="small" id="pick-note"></p>
-    </div>
 
-    <!-- Fin de partie : manches gagnées, tableau des joueurs, choix de l'hôte -->
-    <div id="victory" class="overlay hidden">
-      <h1 id="victory-title">VICTOIRE</h1>
-      <div id="victory-score"></div>
-      <table id="victory-stats"></table>
-      <div class="row">
-        <button id="btn-rematch">Rejouer</button>
-        <button id="btn-leave" class="secondary">Retour au menu</button>
+      <!-- Fin de partie : manches gagnées, tableau des joueurs, choix de l'hôte -->
+      <div id="victory" class="stage hidden">
+        <h1 id="victory-title" class="hidden-text">Victoire</h1>
+        <div class="results">
+          <div id="victory-score"></div>
+          <table id="victory-stats"></table>
+          <div class="choices">
+            <button id="btn-rematch" class="row main" data-signal="square">Rejouer</button>
+            <button id="btn-leave" class="row" data-signal="damped">Retour au menu</button>
+          </div>
+          <p id="victory-note"></p>
+        </div>
       </div>
-      <p class="small" id="victory-note"></p>
-    </div>
 
-    <!-- Confirmation avant de retourner au menu d'accueil (entraînement, fin de partie) -->
-    <div id="confirm-quit" class="overlay hidden">
-      <h2>Êtes-vous sûr de vouloir retourner au menu ?</h2>
-      <p class="small">Tu quitteras la partie en cours.</p>
-      <div class="row">
-        <button id="btn-quit-no">Non, rester</button>
-        <button id="btn-quit-yes" class="danger">Oui, retourner au menu</button>
+      <!-- Confirmation avant de retourner au menu d'accueil (entraînement, fin de partie) -->
+      <div id="confirm-quit" class="hidden">
+        <div class="stage">
+          <div class="column paused">
+            <h2>Retourner au menu ?</h2>
+            <p>Tu quitteras la partie en cours.</p>
+            <button id="btn-quit-no" class="row" data-signal="sine">Non, rester</button>
+            <button id="btn-quit-yes" class="row" data-signal="damped">Oui, retourner au menu</button>
+          </div>
+        </div>
       </div>
+
+      <!-- Arcs, étincelles et fils sous tension, par-dessus tous les menus (electric/stage.js) -->
+      <canvas id="sparks" aria-hidden="true"></canvas>
     </div>
 
     <script type="module" src="./src/main.js"></script>

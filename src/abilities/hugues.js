@@ -39,7 +39,7 @@ const GLOW = 0xffd23f;     // surbrillance du joueur visé par Hugues
 const PLIER_WORDS = { A: 'bleues', B: 'rouges' };
 function plierColors(id) {
   const team = teamOf(id), info = TEAM_INFO[team];
-  return info ? { color: info.color, css: info.css, word: PLIER_WORDS[team] } : { color: GLOW, css: '#ffd23f', word: '' };
+  return info ? { color: info.color, team, word: PLIER_WORDS[team] } : { color: GLOW, team: null, word: '' };
 }
 
 export class HuguesAbilities {
@@ -73,7 +73,7 @@ export class HuguesAbilities {
     this.choosing = false;
     this.hovered = null;
     this.setHighlight(null);
-    if (text) this.ctx.ui.banner(text, 1500);
+    if (text) this.ctx.ui.notice(text, 1500);
   }
 
   designate(target) {
@@ -185,7 +185,7 @@ export class HuguesAbilities {
         this.sessions.set(msg.target, new EndOfClass(ctx.scene, msg.target, msg.pl, me));
         sfx.play('bell', where()); // sonnerie de fin de cours
         ctx.remotes.get(msg.id)?.playShot('throw'); // Hugues montre l'élève du doigt
-        if (me) ctx.ui.banner('FIN DE SÉANCE !', 2000);
+        if (me) ctx.ui.banner('Fin de séance !', 2000);
         else ctx.showIcon(msg.target, 'task', E.collectTime + 2);
         break;
       }
@@ -238,20 +238,20 @@ export class HuguesAbilities {
   // Consigne en haut de l'écran et barre « ligoté » du joueur local
   updateHud() {
     const { ctx } = this;
-    let task = null, urgent = false, color = null;
+    let task = null, urgent = false, team = null;
     if (this.choosing) {
       // Pas de compte à rebours : Hugues prend son temps (E pour annuler)
-      task = `FIN DE SÉANCE · ${this.hovered ? `Clique pour désigner ${nameOf(this.hovered)}` : 'Tourne-toi vers un élève'} · E : annuler`;
+      task = `${this.hovered ? `Clique pour désigner ${nameOf(this.hovered)}` : 'Tourne-toi vers un élève'}, E pour annuler`;
     }
     const s = this.sessions.get(ctx.myId);
     if (s?.state === 'collect') {
       const n = s.pliers.length, left = Math.max(0, Math.ceil(s.deadline - now()));
       const what = s.colors.word ? `les pinces ${s.colors.word}` : 'les pinces';
-      task = `FIN DE SÉANCE ! Ramasse ${what} : ${n - s.left} / ${n} · ${left} s`;
+      task = `Ramasse ${what} : ${n - s.left} sur ${n}, encore ${left} s`;
       urgent = left <= 3;
-      color = s.colors.css; // consigne à la couleur de ses pinces
+      team = s.colors.team; // consigne à la couleur de ses pinces
     }
-    ctx.ui.setTask(task, urgent, color);
+    ctx.ui.setTask(task, urgent, team);
     ctx.ui.setUntie(s?.state === 'tied' ? { progress: s.progress, left: E.maxTied - (now() - s.tiedAt) } : null);
   }
 

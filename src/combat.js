@@ -387,7 +387,7 @@ export class Combat {
         // Avec les noms choisis dans le menu (voir names.js)
         const killer = msg.killer && msg.killer !== msg.victim ? nameOf(msg.killer) : null;
         const victim = nameOf(msg.victim);
-        this.ui.killMessage(
+        this.ui.notice(
           msg.victim === this.myId ? (killer ? `Éliminé par ${killer}` : 'Éliminé')
             : msg.killer === this.myId ? `Tu as éliminé ${victim} !`
               : sameTeam(msg.victim, this.myId) ? `Coéquipier éliminé : ${victim}`

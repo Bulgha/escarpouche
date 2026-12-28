@@ -4,8 +4,8 @@
 // Partagé par le combat, les capacités et le déroulement des manches (pas de tir allié).
 
 export const TEAM_INFO = {
-  A: { name: 'Bleus', color: 0x3b82f6, css: '#3b82f6' },
-  B: { name: 'Rouges', color: 0xef4444, css: '#ef4444' },
+  A: { name: 'Bleus', color: 0x3b82f6 },
+  B: { name: 'Rouges', color: 0xef4444 },
 };
 
 export const teams = new Map(); // id joueur → 'A' | 'B' | null (pas encore choisi)

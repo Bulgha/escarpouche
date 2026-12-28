@@ -9,6 +9,7 @@ import { Network } from './network.js';
 import { RemotePlayer } from './remotePlayer.js';
 import { DEFAULT_CHARACTER } from './characters.js';
 import { UI } from './ui.js';
+import { settings } from './settings.js';
 import { Combat } from './combat.js';
 import { Match } from './match.js';
 import { Abilities } from './abilities.js';
@@ -18,6 +19,7 @@ import { particles } from './effects.js';
 import { sfx } from './audio.js';
 import { teams, teamOf, membersOf } from './teams.js';
 import { names, nameOf } from './names.js';
+import { Portraits } from './portraits.js';
 
 // Modèles .glb facultatifs (public/models/) : chargés en arrière-plan
 preloadModels();
@@ -34,7 +36,7 @@ try {
   box.innerHTML = 'La 3D ne peut pas démarrer : le navigateur l\'a désactivée (mémoire graphique pleine).<br>' +
     'Ferme les onglets du jeu, puis <b>ferme et relance complètement le navigateur</b>.';
   box.classList.add('show');
-  document.getElementById('menu').classList.add('hidden');
+  document.getElementById('screens').classList.add('hidden');
   throw e;
 }
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
@@ -170,7 +172,7 @@ net.onStatus = (status, info) => {
   switch (status) {
     case 'hosting':
       ui.setCode(info);
-      ui.showInGame(teamMode ? '' : `Donne ce code à ton ami :<br><b>${info}</b><br>En attente de l'adversaire…`);
+      ui.showInGame(teamMode ? '' : 'Donne ce code à ton ami.<br>En attente de l\'adversaire…');
       ui.setNetStatus(`Hôte · ${modeName} · code ${info}`);
       match.broadcastLobby();
       break;
@@ -254,17 +256,13 @@ function updateDummy(dt) {
 // ---------- Menu ----------
 const ui = new UI({
   onHost: (mode, roomKey) => { // roomKey : 'realRoom' (vraie salle), ou null pour la salle habituelle du mode
-    ui.error('');
     ui.showInGame('Création de la partie…');
     net.host(mode, roomKey);
     match.setMode(mode);
   },
-  onJoin: (code) => { ui.error(''); ui.showInGame('Connexion…'); net.join(code); },
+  onJoin: (code) => { ui.showInGame('Connexion…'); net.join(code); },
   onSolo: (roomKey) => {
-    ui.showInGame({
-      bigArena: 'Entraînement dans la grande salle (celle du 3c3) : un mannequin bouge en face',
-      realRoom: 'Entraînement dans la vraie salle de TP : un mannequin bouge dans l\'allée',
-    }[roomKey] ?? 'Entraînement : un mannequin bouge en face');
+    ui.showInGame('');
     startSolo(roomKey);
   },
   onPlay: () => input.lock(),
@@ -287,11 +285,12 @@ input.onLockChange = (locked) => {
   ui.setLocked(locked);
 };
 ui.setCharacter('hugues');
+const portraits = new Portraits(renderer, (kind, name, canvas) => ui.setCardArt(kind, name, canvas));
 
 // Début de manche sans souris capturée (le navigateur peut le refuser sans clic) :
 // un clic n'importe où sur le jeu suffit, pas besoin de bouton.
 addEventListener('mousedown', (e) => {
-  if (ui.inRound && !input.locked && !ui.paused && !e.target.closest('button, input, label, .card')) input.lock();
+  if (ui.inRound && !input.locked && !ui.paused && !e.target.closest('button, input, label')) input.lock();
 });
 
 // ---------- Combat et manches ----------
@@ -368,7 +367,7 @@ const debug = document.getElementById('debug');
 const glLostBox = document.getElementById('gl-lost');
 let glLostFor = 0;
 const clock = new THREE.Clock();
-let fpsTimer = 0, frames = 0;
+let countedAt = performance.now(), frames = 0, sinceRender = 0;
 
 function loop() {
   const dt = Math.min(clock.getDelta(), 0.05); // évite les gros sauts si l'onglet a été en pause
@@ -409,18 +408,26 @@ function loop() {
     wig: alive && abilities.arthur.wearingWig(), // perruque d'Arthur sur la tête
   });
 
-  renderer.render(scene, camera);
+  ui.update(dt);
+  if (ui.covered) portraits.update(); // photos des cartes de l'écran de choix, une par image
+  // Un menu cache entièrement le jeu : inutile de dessiner la 3D. Une image par seconde suffit à tout garder
+  // prêt sur la carte graphique, pour que la manche commence sans à-coup.
+  sinceRender += dt;
+  if (!ui.covered || sinceRender > 1) {
+    sinceRender = 0;
+    renderer.render(scene, camera);
+  }
 
   // Affichage 3D coupé par le navigateur (mémoire graphique pleine) et pas revenu : on le dit
   glLostFor = renderer.getContext().isContextLost() ? glLostFor + dt : 0;
   glLostBox.classList.toggle('show', glLostFor > 3);
 
   frames++;
-  fpsTimer += dt;
-  if (fpsTimer > 0.5) {
+  const seconds = (performance.now() - countedAt) / 1000;
+  if (seconds > 0.5) {
     const p = player.position;
-    debug.textContent = `${Math.round(frames / fpsTimer)} FPS · x ${p.x.toFixed(1)} y ${p.y.toFixed(1)} z ${p.z.toFixed(1)}`;
-    frames = 0; fpsTimer = 0;
+    debug.textContent = settings.counter ? `${Math.round(frames / seconds)} images/s, x ${p.x.toFixed(1)} y ${p.y.toFixed(1)} z ${p.z.toFixed(1)}` : '';
+    frames = 0; countedAt = performance.now();
   }
   requestAnimationFrame(loop);
 }

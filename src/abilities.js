@@ -212,7 +212,7 @@ export class Abilities {
       new THREE.Vector3(pos.x - w / 2, pos.y + 0.01, pos.z - d / 2),
       new THREE.Vector3(pos.x + w / 2, pos.y + h, pos.z + d / 2));
     if (this.colliders.some((c) => c.intersectsBox(box))) {
-      this.ui.banner('Pas de place ici', 800);
+      this.ui.notice('Pas de place ici', 900);
       return false;
     }
     return this.announce('generator', pos);

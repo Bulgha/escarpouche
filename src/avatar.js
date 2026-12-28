@@ -26,6 +26,9 @@ function faceTexture(key) {
   return tex;
 }
 
+// Le visage de la forme simple est-il chargé ? (portraits.js attend qu'il le soit pour prendre sa photo)
+export const faceReady = (key) => !!faceTexture(key).image?.complete;
+
 const mat = (color) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.85 });
 
 // Crée l'avatar. L'avant du personnage est -z (comme la caméra).
