@@ -64,22 +64,24 @@ export class Stage {
 
   resize() {
     this.arcs.resize();
-    const box = this.canvas.getBoundingClientRect();
+    const { offsetWidth: w, offsetHeight: h } = this.canvas;
     this.unit = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16; // pixels par unité d'écran
     this.arcs.unit = this.unit;
-    this.origin = { x: (box.width - 1440 * this.unit) / 2, y: (box.height - 810 * this.unit) / 2 };
+    this.origin = { x: (w - 1440 * this.unit) / 2, y: (h - 810 * this.unit) / 2 };
     for (const s of this.night?.scopes ?? []) s.resize();
   }
 
+  // Position d'un élément dans le canevas des effets (même si la page qui le contient est agrandie)
   rectOf(el) {
-    const a = this.canvas.getBoundingClientRect(), r = el.getBoundingClientRect();
-    return { left: r.left - a.left, top: r.top - a.top, width: r.width, height: r.height, bottom: r.bottom - a.top, right: r.right - a.left };
+    const a = this.canvas.getBoundingClientRect(), r = el.getBoundingClientRect(), k = this.canvas.offsetWidth / a.width || 1;
+    const left = (r.left - a.left) * k, top = (r.top - a.top) * k, width = r.width * k, height = r.height * k;
+    return { left, top, width, height, right: left + width, bottom: top + height };
   }
 
   move(e) {
-    const a = this.canvas.getBoundingClientRect();
-    this.mouse = { x: e.clientX - a.left, y: e.clientY - a.top };
-    this.night?.probe(this.mouse.x / a.width, this.mouse.y / a.height);
+    const a = this.canvas.getBoundingClientRect(), k = this.canvas.offsetWidth / a.width || 1;
+    this.mouse = { x: (e.clientX - a.left) * k, y: (e.clientY - a.top) * k };
+    this.night?.probe((e.clientX - a.left) / a.width, (e.clientY - a.top) / a.height);
   }
 
   // Un élément branché passe sous tension (null : plus aucun)
