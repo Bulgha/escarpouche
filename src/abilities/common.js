@@ -54,6 +54,7 @@ export function textSprite(text, { color = '#ffffff', bg = 'rgba(10, 15, 25, 0.6
 
 // Déplacement avec collisions contre les meubles (boîtes), axe par axe, comme le joueur.
 // pos = position des pieds, vel = vitesse (m/s). Renvoie true si le corps est posé.
+// gravity : la chute est comptée ici, à la même hauteur quel que soit le nombre d'images par seconde.
 const EPS = 1e-4;
 function overlaps(a, b) {
   return a.min.x < b.max.x - EPS && a.max.x > b.min.x + EPS &&
@@ -61,14 +62,15 @@ function overlaps(a, b) {
          a.min.z < b.max.z - EPS && a.max.z > b.min.z + EPS;
 }
 const tmpBox = new THREE.Box3();
-export function moveBody(pos, vel, r, h, colliders, dt) {
+export function moveBody(pos, vel, r, h, colliders, dt, gravity = 0) {
   const bounds = () => {
     tmpBox.min.set(pos.x - r, pos.y, pos.z - r);
     tmpBox.max.set(pos.x + r, pos.y + h, pos.z + r);
   };
   let onGround = false;
   for (const axis of ['x', 'z', 'y']) {
-    const amount = vel[axis] * dt;
+    let amount = vel[axis] * dt;
+    if (axis === 'y') { amount -= (gravity * dt * dt) / 2; vel.y -= gravity * dt; }
     if (amount === 0) continue;
     pos[axis] += amount;
     bounds();

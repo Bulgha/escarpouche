@@ -260,9 +260,8 @@ class Kid {
     }
     this.vel.x = want.x;
     this.vel.z = want.z;
-    this.vel.y -= CONFIG.player.gravity * dt;
     const before = this.pos.clone();
-    moveBody(this.pos, this.vel, K.radius, K.height, ctx.colliders, dt);
+    moveBody(this.pos, this.vel, K.radius, K.height, ctx.colliders, dt, CONFIG.player.gravity);
     // Bloqué contre un meuble ? Il part un moment sur le côté pour le contourner. Vraie salle : les rangées
     // de tables sont longues, il essaie d'abord de sauter dessus.
     const moved = Math.hypot(this.pos.x - before.x, this.pos.z - before.z);

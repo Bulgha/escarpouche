@@ -25,6 +25,7 @@ export class Player {
     this.onGround = false;
     this.health = P.maxHealth;
     this.speedFactor = 1; // < 1 : ralenti par une capacité (pancarte de Mael)
+    this.climb = 0;       // hauteur que la vue doit encore rattraper après être monté sur un meuble
     camera.rotation.order = 'YXZ';
     this.respawn(spawn);
   }
@@ -34,6 +35,7 @@ export class Player {
     this.velocity.set(0, 0, 0);
     this.yaw = spawn.yaw;
     this.pitch = 0;
+    this.climb = 0;
     this.health = P.maxHealth;
     this.alive = true;
   }
@@ -63,13 +65,18 @@ export class Player {
       this.velocity.y = P.jumpSpeed;
       this.onGround = false;
     }
+    // Vitesse moyenne pendant l'image : le saut monte aussi haut sur un PC lent que sur un PC rapide
+    const before = this.velocity.y;
     this.velocity.y -= P.gravity * dt;
+    const rise = ((before + this.velocity.y) / 2) * dt;
 
     // --- Déplacement axe par axe, avec collisions ---
     this.moveAxis('x', this.velocity.x * dt);
     this.moveAxis('z', this.velocity.z * dt);
+    const climbed = this.climbed;
+    this.climbed = false;
     this.onGround = false;
-    this.moveAxis('y', this.velocity.y * dt);
+    this.moveAxis('y', climbed ? -0.001 : rise);
     if (this.position.y <= 0) {
       this.position.y = 0;
       this.velocity.y = 0;
@@ -77,7 +84,8 @@ export class Player {
     }
 
     // --- Caméra ---
-    this.camera.position.set(this.position.x, this.position.y + P.eyeHeight, this.position.z);
+    this.climb *= Math.exp(-16 * dt); // la vue monte en douceur sur le meuble
+    this.camera.position.set(this.position.x, this.position.y + P.eyeHeight - this.climb, this.position.z);
     this.camera.rotation.set(this.pitch, this.yaw, 0);
   }
 
@@ -100,12 +108,27 @@ export class Player {
         if (amount < 0) { this.position.y = c.max.y; this.onGround = true; }
         else this.position.y = c.min.y - P.height;
         this.velocity.y = 0;
-      } else {
+      } else if (!this.climbOnto(c)) {
         const r = P.radius + 0.001;
         this.position[axis] = amount > 0 ? c.min[axis] - r : c.max[axis] + r;
         this.velocity[axis] = 0;
       }
       this.bounds(b);
     }
+  }
+
+  // En sautant contre un meuble bas dont le dessus est presque à hauteur des pieds : on monte dessus,
+  // s'il y a la place de s'y tenir debout. Renvoie true si on est monté.
+  climbOnto(c) {
+    const height = c.max.y - this.position.y;
+    if (this.onGround || height > P.ledge || c.max.y > P.maxClimb) return false;
+    const from = this.position.y;
+    this.position.y = c.max.y;
+    const b = this.bounds();
+    if (this.colliders.some((other) => overlaps(b, other))) { this.position.y = from; return false; }
+    this.climb += height;
+    this.velocity.y = 0;
+    this.climbed = true;
+    return true;
   }
 }

@@ -8,6 +8,8 @@ export const CONFIG = {
     jumpSpeed: 7,          // vitesse verticale au moment du saut (m/s)
     gravity: 22,           // m/s²
     airControl: 0.6,       // contrôle en l'air (0 = aucun, 1 = total)
+    ledge: 0.4,            // en sautant contre un meuble bas, on monte dessus s'il manque moins de 40 cm…
+    maxClimb: 1.5,         // …mais jamais sur les meubles de plus de 1,5 m (armoires, étagères)
     eyeHeight: 1.6,        // hauteur des yeux (m)
     radius: 0.35,          // rayon de collision (m)
     height: 1.8,
