@@ -10,6 +10,7 @@ import { WEAPON_LIST } from './weapons.js';
 import { buildAvatar, setAvatarWeaponVisible, animateAvatar, faceReady } from './avatar.js';
 import { makeHeldWeapon } from './heldWeapons.js';
 import { hasModel } from './models.js';
+import { hasProp } from './fx/props.js';
 
 const SIZE = { character: [312, 416], weapon: [436, 160] };
 // Angle sous lequel chaque arme est la plus lisible : [rotation x, y, z]
@@ -18,7 +19,7 @@ const POSES = {
   blowgun: [0.12, 1.25, 0.1],
   boomerang: [1.05, 0.25, 0.1],
   capacitor: [0.35, 0.5, 1.15],
-  coax: [0.5, 0.9, 0.2],
+  coax: [0.35, 0.55, -1.35],
 };
 
 export class Portraits {
@@ -62,8 +63,8 @@ export class Portraits {
       return this.shootCharacter(key);
     }
     for (const w of WEAPON_LIST) {
-      if (this.done.has(w)) continue;
-      this.done.set(w, true);
+      if (this.done.get(w) === hasProp('Fronde')) continue;
+      this.done.set(w, hasProp('Fronde')); // refaite quand le modèle réaliste arrive
       return this.shootWeapon(w);
     }
   }
@@ -71,6 +72,7 @@ export class Portraits {
   shootCharacter(key) {
     const parts = buildAvatar(key);
     setAvatarWeaponVisible(parts, false);
+    parts.grip.pose = 'hanging'; // les bras le long du corps
     animateAvatar(parts, 0.4, 0);
     // De trois quarts, tourné vers le milieu du tableau (forme simple : presque de face, pour voir son visage)
     parts.root.rotation.y = Math.PI - (parts.simple ? 0.2 : 0.42);

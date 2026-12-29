@@ -14,7 +14,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { room } from '../map.js';
 import { sfx } from '../audio.js';
-import { particles } from '../effects.js';
+import { effects } from '../effects.js';
 import { sameTeam } from '../teams.js';
 import { now, forward, rightOf, lerpAngle, mat, moveBody, disposeTree } from './common.js';
 
@@ -88,7 +88,7 @@ export class GaspouilleAbilities {
       case 'ghbTrigger': {
         const g = this.glasses.get(msg.gid);
         if (g) {
-          particles.burst(g.pos.clone().setY(g.pos.y + 0.1), { color: 0xbfe9ff, count: 14, speed: 2.5, size: 0.05, life: 0.5, up: 1.5 });
+          effects.cloud(g.pos.clone().setY(g.pos.y + 0.1), 0.35);
           sfx.play('glassBreak', g.pos.clone());
         }
         this.removeGlass(msg.gid);
@@ -99,7 +99,7 @@ export class GaspouilleAbilities {
         this.removeKid(msg.kid);
         this.kids.set(msg.kid, new Kid(ctx.scene, msg.id, at, msg.yaw));
         sfx.play('kid', at);
-        particles.burst(at.clone().setY(at.y + 0.6), { color: 0xff8ad8, count: 16, speed: 3, size: 0.07, life: 0.5, up: 2 });
+        effects.cloud(at.clone().setY(at.y + 0.6), 0.35);
         break;
       case 'kidState':
         if (ctx.isAuthority()) break; // l'hôte les fait déjà bouger lui-même
@@ -108,7 +108,7 @@ export class GaspouilleAbilities {
       case 'kidHit': {
         const k = this.kids.get(msg.kid);
         if (k) {
-          particles.burst(k.pos.clone().setY(k.pos.y + 0.6), { color: 0xffffff, count: 22, speed: 3, size: 0.1, life: 0.6, up: 2 });
+          effects.cloud(k.pos.clone().setY(k.pos.y + 0.6), 0.35);
           sfx.play('pop', k.pos.clone());
         }
         this.removeKid(msg.kid);
@@ -120,7 +120,7 @@ export class GaspouilleAbilities {
       }
       case 'kidEnd': {
         const k = this.kids.get(msg.kid);
-        if (k) particles.burst(k.pos.clone().setY(k.pos.y + 0.6), { color: 0xff8ad8, count: 12, speed: 2, size: 0.08, life: 0.5, up: 2 });
+        if (k) effects.cloud(k.pos.clone().setY(k.pos.y + 0.6), 0.35);
         this.removeKid(msg.kid);
         break;
       }

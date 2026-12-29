@@ -1,152 +1,134 @@
-// Arme tenue en main, vue à la première personne (accrochée à la caméra).
-// Elle balance quand on court, recule quand on tire, et le lance-pierre se tend en chargeant.
-// Condensateur : un nouveau réapparaît dans la main peu après chaque lancer.
-// Câble coaxial : le bout qui pend de la main disparaît pendant le coup de fouet (il vole, voir weapons.js).
+// Mains et arme du joueur, vues à la première personne.
+//
+// Elles sont dessinées à part, après la salle (voir fx/screen.js) : l'arme n'entre jamais dans un mur, et un angle de vue
+// plus serré que celui du jeu (55° au lieu de 80°) leur garde leurs vraies proportions. Les gestes de chaque
+// arme sont dans fx/rigs.js ; ici, ce qu'elles ont en commun : la marche, l'inertie quand on tourne la
+// tête, le changement d'arme, les tremblements.
 
 import * as THREE from 'three';
-import { CHARACTERS } from './characters.js';
-import { makeCapacitor, makeCableCoil, makeCableEnd } from './weaponModels.js';
+import { Hand } from './fx/hands.js';
+import { RIGS } from './fx/rigs.js';
+import { lights } from './fx/lights.js';
+import { hasProp } from './fx/props.js';
 
-const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.7, ...extra });
+const FOV = 55;
+const ELBOW = { right: new THREE.Vector3(0.3, -0.42, 0.04), left: new THREE.Vector3(-0.3, -0.42, 0.04) }; // sous l'image, de chaque côté
+const damp = (from, to, speed, dt) => from + (to - from) * (1 - Math.exp(-speed * dt));
 
 export class Viewmodel {
   constructor(camera) {
-    this.root = new THREE.Group();
-    this.root.position.set(0.28, -0.27, -0.55);
-    this.root.scale.setScalar(0.8);
-    camera.add(this.root);
+    this.eye = camera;
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(FOV, camera.aspect, 0.03, 8);
+    this.root = new THREE.Group(); // repère de la caméra
+    this.scene.add(this.root);
+    this.sky = new THREE.HemisphereLight(0xffffff);
+    this.sun = new THREE.DirectionalLight(0xffffff);
+    this.scene.add(this.sky, this.sun, this.sun.target);
+    this.body = new THREE.Group(); // bouge avec la marche ; contient l'arme et les mains
+    this.root.add(this.body);
+    this.right = new Hand('right');
+    this.left = new Hand('left');
+    this.body.add(this.right.root, this.left.root);
+    this.rigs = Object.fromEntries(Object.entries(RIGS).map(([k, Rig]) => [k, new Rig(this)]));
+    this.weapon = 'slingshot';
     this.time = 0;
-    this.recoil = 0;
-    this.skin = mat(0xe0a882);
-    this.sleeve = mat(0x2b2b2e);
-    this.inHand = 1; // 0..1 : le condensateur réapparaît en grossissant
-    this.weapons = {
-      slingshot: this.makeSlingshot(),
-      blowgun: this.makeBlowgun(),
-      boomerang: this.makeBoomerang(),
-      capacitor: this.makeCapacitor(),
-      coax: this.makeCoax(),
-    };
-    // Main + manche
-    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.11), this.skin);
-    hand.position.set(0, -0.02, 0.06);
-    const sleeve = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.35), this.sleeve);
-    sleeve.position.set(0.02, -0.05, 0.27);
-    this.root.add(hand, sleeve);
-    for (const w of Object.values(this.weapons)) this.root.add(w);
-    this.setWeapon('slingshot');
+    this.up = 0;               // 0 : arme baissée, 1 : en main
+    this.lag = { x: 0, y: 0, yaw: null, pitch: 0 };
+    this.fall = 0;
+    this.visible = false;
   }
 
-  makeSlingshot() {
-    const g = new THREE.Group();
-    const wood = mat(0x8b5a2b);
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.14, 6), wood);
-    handle.position.y = 0.02;
-    g.add(handle);
-    for (const s of [-1, 1]) {
-      const prong = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.016, 0.11, 6), wood);
-      prong.position.set(s * 0.035, 0.13, 0);
-      prong.rotation.z = -s * 0.4;
-      g.add(prong);
-    }
-    // Élastique (deux brins) + caillou, tirés vers l'arrière selon la charge
-    this.bandMat = new THREE.LineBasicMaterial({ color: 0x552222 });
-    this.band = new THREE.Line(new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(-0.06, 0.18, 0), new THREE.Vector3(0, 0.17, 0), new THREE.Vector3(0.06, 0.18, 0)]), this.bandMat);
-    this.pebble = new THREE.Mesh(new THREE.IcosahedronGeometry(0.025, 0), mat(0x8a8580));
-    g.add(this.band, this.pebble);
-    return g;
-  }
+  // Lampes de la scène des mains (après celles du jeu)
+  init() { lights.copyTo(this.scene); }
 
-  makeBlowgun() {
-    const g = new THREE.Group();
-    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.75, 8).rotateX(Math.PI / 2), mat(0x6e8b3d));
-    tube.position.set(-0.05, 0.05, -0.25);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.024, 0.006, 4, 8), mat(0xffd23f));
-    ring.position.set(-0.05, 0.05, -0.55);
-    g.add(tube, ring);
-    return g;
-  }
-
-  makeBoomerang() {
-    const g = new THREE.Group();
-    const m = mat(0xc8782a);
-    for (const s of [1, -1]) {
-      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.02, 0.05), m);
-      arm.position.set(s * 0.09, 0.06, -0.02);
-      arm.rotation.y = s * 0.5;
-      g.add(arm);
-    }
-    g.rotation.z = 0.3;
-    return g;
-  }
-
-  makeCapacitor() {
-    const g = new THREE.Group();
-    this.capacitor = makeCapacitor();
-    this.capacitor.scale.setScalar(0.6);
-    this.capacitor.position.set(0, 0.07, -0.02);
-    this.capacitor.rotation.set(-0.25, 0.4, 0); // un peu penché vers l'avant
-    g.add(this.capacitor);
-    return g;
-  }
-
-  makeCoax() {
-    const g = new THREE.Group();
-    const coil = makeCableCoil();
-    coil.position.set(0, 0.03, 0.01);
-    this.coaxEnd = makeCableEnd(0.13);
-    this.coaxEnd.position.set(0, 0.0, -0.05);
-    this.coaxEnd.rotation.x = -0.35; // le bout pend un peu vers le bas
-    g.add(coil, this.coaxEnd);
-    return g;
+  // Même lumière que la salle
+  setLight({ ground, ambient, sun, sunPosition }) {
+    this.sky.groundColor.set(ground);
+    this.sky.intensity = ambient * 1.05;
+    this.sun.intensity = sun * 1.15;
+    this.sunFrom = new THREE.Vector3(...sunPosition).normalize();
   }
 
   setWeapon(w) {
+    if (this.weapon === w) return;
+    this.rigs[this.weapon].show(false);
     this.weapon = w;
-    for (const [k, mesh] of Object.entries(this.weapons)) mesh.visible = k === w;
+    this.up = 0;
+    this.rigs[w].enter?.();
   }
 
   setCharacter(key) {
-    const ch = CHARACTERS[key];
-    if (!ch) return;
-    this.skin.color.setHex(ch.skin);
-    this.sleeve.color.setHex(ch.sleeve ?? ch.top); // t-shirt : avant-bras couleur de peau
+    this.right.dress(key);
+    this.left.dress(key);
   }
 
-  kick() { this.recoil = 1; }
+  kick() { this.rigs[this.weapon].kick(); }
 
-  // state : { speed, charge, itemOut, visible, shake }
-  //   itemOut : l'arme a quitté la main (boomerang en vol, condensateur lancé, bout du câble parti)
-  //   shake : l'arme tremble (Tremblement)
-  update(dt, { speed = 0, charge = 0, itemOut = false, visible = true, shake = false } = {}) {
-    this.root.visible = visible;
-    this.time += dt * (2 + speed * 1.3);
-    const bob = Math.min(1, speed / 7);
-    this.recoil = Math.max(0, this.recoil - dt * 6);
-    const jitter = () => (shake ? (Math.random() - 0.5) : 0);
-    // Câble : la main fouette vers l'avant au lieu de reculer
-    const flick = this.weapon === 'coax' ? Math.sin(this.recoil * Math.PI) * 0.7 : 0;
-    this.root.position.set(
-      0.28 + Math.cos(this.time) * 0.012 * bob + jitter() * 0.03,
-      -0.27 + Math.abs(Math.sin(this.time)) * 0.018 * bob - this.recoil * 0.02 + jitter() * 0.03,
-      -0.55 + this.recoil * 0.08 - flick * 0.08);
-    this.root.rotation.set(this.recoil * 0.15 - flick + jitter() * 0.12, jitter() * 0.12, jitter() * 0.2);
+  // Endroit du monde où l'on voit la main ou le bout de l'arme (le câble et l'écharpe en partent).
+  // Les deux images n'ont pas le même angle de vue : on corrige pour que ça coïncide à l'écran.
+  toWorld(local) {
+    const k = Math.tan(THREE.MathUtils.degToRad(this.eye.fov / 2)) / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+    const p = local.clone().applyMatrix4(this.body.matrix);
+    p.x *= k; p.y *= k;
+    return p.applyMatrix4(this.eye.matrixWorld);
+  }
+  // Départ du câble coaxial
+  get hand() { return this.toWorld(this.rigs[this.weapon].tip ?? new THREE.Vector3(0.17, -0.14, -0.55)); }
 
-    if (this.weapon === 'slingshot') {
-      // L'élastique se tend vers l'arrière avec la charge
-      const pull = charge * 0.12;
-      const pts = this.band.geometry.attributes.position;
-      pts.setXYZ(1, 0, 0.17 - charge * 0.03, pull);
-      pts.needsUpdate = true;
-      this.pebble.position.set(0, 0.17 - charge * 0.03, pull);
-    }
-    if (this.weapon === 'boomerang') this.weapons.boomerang.visible = !itemOut;
-    if (this.weapon === 'coax') this.coaxEnd.visible = !itemOut;
-    if (this.weapon === 'capacitor') {
-      this.inHand = itemOut ? 0 : Math.min(1, this.inHand + dt * 6);
-      this.capacitor.visible = this.inHand > 0;
-      this.capacitor.scale.setScalar(0.6 * this.inHand);
+  // state : { speed, charge, itemOut, visible, shake, down, fallSpeed }
+  //   itemOut : l'arme a quitté la main · shake : elle tremble (Tremblement) · down : clic maintenu
+  update(dt, state = {}) {
+    const { speed = 0, visible = true, shake = false, fallSpeed = 0 } = state;
+    const rig = this.rigs[this.weapon];
+    const ready = hasProp('Squelette') && this.right.load() && this.left.load() && rig.load();
+    this.up = damp(this.up, visible ? 1 : 0, visible ? 11 : 16, dt);
+    this.visible = ready && this.up > 0.02;
+    if (!this.visible) return;
+
+    this.time += dt;
+    const e = this.eye, L = this.lag, q = e.rotation;
+    // Inertie : l'arme traîne un peu derrière le regard
+    if (L.yaw === null) { L.yaw = q.y; L.pitch = q.x; }
+    let turn = q.y - L.yaw;
+    if (Math.abs(turn) > Math.PI) turn -= Math.sign(turn) * Math.PI * 2;
+    const clamp = THREE.MathUtils.clamp;
+    L.x = damp(L.x, clamp(turn / Math.max(dt, 1e-3) * 0.006, -0.05, 0.05), 10, dt);
+    L.y = damp(L.y, clamp((q.x - L.pitch) / Math.max(dt, 1e-3) * -0.006, -0.04, 0.04), 10, dt);
+    L.yaw = q.y; L.pitch = q.x;
+    // Pas, respiration, saut
+    const walk = Math.min(1, speed / 7);
+    this.step = (this.step ?? 0) + dt * (2 + speed * 1.32);
+    this.pace = damp(this.pace ?? 0, walk, 8, dt);
+    this.fall = damp(this.fall, clamp(fallSpeed * 0.006, -0.05, 0.05), 9, dt);
+    const s = this.step, w = this.pace, breath = Math.sin(this.time * 1.7) * 0.0022;
+    const tremble = shake ? (f, k) => (Math.sin(this.time * f) + Math.sin(this.time * f * 1.73 + k)) * 0.5 : () => 0;
+    const b = this.body, lower = (1 - this.up) ** 1.5;
+    b.position.set(
+      L.x + Math.cos(s) * 0.011 * w + tremble(71, 1) * 0.011,
+      L.y + breath - Math.abs(Math.sin(s)) * 0.013 * w - this.fall - lower * 0.34 + tremble(83, 2) * 0.012,
+      Math.sin(s * 2) * 0.004 * w + lower * 0.05);
+    b.rotation.set(
+      L.y * 1.2 - this.fall * 0.8 - lower * 0.9 + Math.sin(s * 2) * 0.008 * w + tremble(67, 3) * 0.05,
+      L.x * -1.3 + Math.cos(s) * 0.012 * w + tremble(59, 4) * 0.05,
+      L.x * -1.6 + Math.cos(s) * 0.016 * w + tremble(77, 5) * 0.06);
+    b.updateMatrix();
+
+    // Repère de la caméra du jeu : lumières et reflets restent justes quand on tourne
+    e.updateMatrixWorld();
+    e.matrixWorld.decompose(this.root.position, this.root.quaternion, this.root.scale);
+    this.camera.position.copy(this.root.position);
+    this.camera.quaternion.copy(this.root.quaternion);
+    if (this.camera.aspect !== e.aspect) { this.camera.aspect = e.aspect; this.camera.updateProjectionMatrix(); }
+    this.sun.target.position.copy(this.root.position);
+    if (this.sunFrom) this.sun.position.copy(this.root.position).addScaledVector(this.sunFrom, 3);
+
+    rig.show(true);
+    rig.update(dt, state);
+    for (const [hand, elbow] of [[this.right, ELBOW.right], [this.left, ELBOW.left]]) {
+      if (!hand.root.visible) continue;
+      hand.apply();
+      hand.reach(elbow);
     }
   }
 }

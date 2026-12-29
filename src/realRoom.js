@@ -14,6 +14,8 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { loadRoomModel } from './models.js';
+import { setRealReflections } from './fx/environment.js';
+import { FX_LAYER } from './fx/sprites.js';
 
 const CENTER = { x: 0.075, z: -0.2 }; // milieu de la salle, couloir compris
 
@@ -84,6 +86,7 @@ export function buildRealRoom({ scene, renderer, camera }, conf) {
   group.add(simple);
   loadRoomModel('salle_tp.glb', 'salle_tp_reflets.webp', async ({ scene: model }, reflections) => {
     prepare(model, reflections, group);
+    setRealReflections(reflections.image); // les objets brillants (armes, mains…) reflètent aussi cette salle
     await sendToGPU(model, { scene, renderer, camera });
     group.remove(simple);
     group.add(model);
@@ -119,7 +122,10 @@ function prepare(model, reflections, group) {
   model.traverse((o) => {
     if (!o.isMesh) return;
     o.receiveShadow = true;
-    if (o.material.transparent) o.renderOrder = -1; // les vitres avant les effets du jeu (particules, zones…)
+    if (o.material.transparent) { // les vitres avant les effets du jeu (fumée, zones…)
+      o.renderOrder = -1;
+      o.layers.set(FX_LAYER);
+    }
     // Sol et murs nets même vus de biais ; le relief peut l'être moins, ça ne se voit pas
     for (const [key, level] of [['map', 4], ['normalMap', 2], ['roughnessMap', 2]]) {
       if (o.material[key]) o.material[key].anisotropy = level;
@@ -262,4 +268,14 @@ const FRAGMENT_LIGHT = /* glsl */`
     vec3 bounce = normalize(mix(reflect(-geometryViewDir, normal), normal, r2));
     vec3 radiance = reflections(inverseTransformDirection(bounce, viewMatrix), material.roughness)
       * smoothstep(0.0, 0.42, dot(light, vec3(0.3, 0.5, 0.2)));
+  #endif
+  // Lampes des attaques (explosion, arc électrique…), éteintes la plupart du temps
+  #if NUM_POINT_LIGHTS > 0
+    for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
+      PointLight lamp = pointLights[i];
+      if (lamp.color.r + lamp.color.g + lamp.color.b == 0.0) continue;
+      IncidentLight beam;
+      getPointLightInfo(lamp, geometryPosition, beam);
+      RE_Direct(beam, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
+    }
   #endif`;

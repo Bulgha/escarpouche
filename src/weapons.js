@@ -12,8 +12,9 @@ import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { room } from './map.js';
 import { sfx } from './audio.js';
-import { particles } from './effects.js';
-import { makeCapacitor, makeConnector, CABLE_SEGMENT, CABLE_MATERIAL } from './weaponModels.js';
+import { effects } from './effects.js';
+import { WhipCable } from './fx/whip.js';
+import { makePebble, makeDart, makeBoomerang, makeCapacitor, makeConnector } from './weaponModels.js';
 
 export const WEAPON_LIST = ['slingshot', 'blowgun', 'boomerang', 'capacitor', 'coax'];
 
@@ -25,47 +26,53 @@ export const WEAPON_NAMES = {
   coax: 'Câble coaxial',
 };
 
-const CABLE_PIECES = 16; // nombre de tronçons du câble lancé
 const MAX_STEP = 0.15;   // un projectile avance par petits pas (m) : il ne saute pas par-dessus une cloison fine
-const UP = new THREE.Vector3(0, 1, 0);
+const TURN = 9;          // virage du boomerang qui revient (radians par seconde), de plus en plus serré
 const tmp = new THREE.Vector3();
 
-// ---------- Apparence des projectiles (low-poly) ----------
+// ---------- Apparence des projectiles ----------
+// Un peu plus gros qu'en vrai, pour qu'on les voie venir
 function makeMesh(weapon) {
-  if (weapon === 'slingshot') {
-    return new THREE.Mesh(new THREE.IcosahedronGeometry(0.12, 0),
-      new THREE.MeshStandardMaterial({ color: 0x8a8580, flatShading: true }));
+  const make = { slingshot: makePebble, blowgun: makeDart, capacitor: makeCapacitor, coax: makeConnector }[weapon];
+  if (make) {
+    const mesh = new THREE.Group().add(make());
+    mesh.scale.setScalar({ slingshot: 1.7, blowgun: 1.35, capacitor: 1.2, coax: 1.5 }[weapon]);
+    return mesh;
   }
-  if (weapon === 'blowgun') {
-    const g = new THREE.CylinderGeometry(0.015, 0.03, 0.35, 5);
-    g.rotateX(Math.PI / 2); // la fléchette pointe vers l'avant
-    const dart = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0xffd23f }));
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.08, 5).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardMaterial({ color: 0xff3fa4 }));
-    tip.position.z = 0.17;
-    dart.add(tip);
-    return dart;
+  // Boomerang : il tourne si vite que ses bras laissent un disque flou
+  const mesh = new THREE.Group();
+  mesh.blade = makeBoomerang();
+  mesh.add(mesh.blade, new THREE.Mesh(new THREE.CircleGeometry(0.3, 40).rotateX(-Math.PI / 2), blurredBlade()));
+  mesh.scale.setScalar(1.5);
+  return mesh;
+}
+
+// Disque flou du boomerang : sa silhouette dessinée à tous les angles, presque transparente
+let blurMaterial = null;
+function blurredBlade() {
+  if (blurMaterial) return blurMaterial;
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  g.translate(128, 128);
+  g.lineCap = g.lineJoin = 'round';
+  g.lineWidth = 24;
+  for (let i = 0; i < 48; i++) {
+    g.rotate((Math.PI * 2) / 48);
+    g.strokeStyle = 'rgba(196, 146, 84, 0.045)';
+    g.beginPath();
+    g.moveTo(-104, 34); g.quadraticCurveTo(0, -44, 104, 34);
+    g.stroke();
+    g.strokeStyle = 'rgba(150, 40, 30, 0.035)'; // les bandes rouges, près des bouts
+    g.beginPath();
+    g.moveTo(-84, 18); g.lineTo(-74, 10);
+    g.moveTo(84, 18); g.lineTo(74, 10);
+    g.stroke();
   }
-  if (weapon === 'capacitor') {
-    const c = makeCapacitor();
-    c.scale.setScalar(1.3); // un peu plus gros que dans la main : bien visible en vol
-    return c;
-  }
-  if (weapon === 'coax') {
-    const tip = makeConnector();
-    tip.scale.setScalar(1.6);
-    return tip;
-  }
-  // Boomerang : deux branches en V
-  const group = new THREE.Group();
-  const m = new THREE.MeshStandardMaterial({ color: 0xc8782a, flatShading: true });
-  for (const s of [1, -1]) {
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.05, 0.12), m);
-    arm.position.x = s * 0.22;
-    arm.rotation.y = s * 0.5;
-    group.add(arm);
-  }
-  return group;
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  blurMaterial = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0.8 });
+  return blurMaterial;
 }
 
 // ---------- Projectile ----------
@@ -109,18 +116,7 @@ export class Projectile {
       this.spinAxis = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize();
       this.sparkTimer = 0;
     }
-    if (this.weapon === 'coax') {
-      // Le câble lui-même : des tronçons étirés entre la main du lanceur et le bout
-      this.cable = new THREE.InstancedMesh(CABLE_SEGMENT, CABLE_MATERIAL, CABLE_PIECES);
-      this.cable.frustumCulled = false;
-      this.cable.castShadow = true;
-      this.cable.count = 0; // rien d'affiché tant que le câble n'est pas placé (voir drawCable)
-      this.cablePoints = Array.from({ length: CABLE_PIECES + 1 }, () => new THREE.Vector3());
-      this.matrix = new THREE.Matrix4();
-      this.quat = new THREE.Quaternion();
-      this.scale = new THREE.Vector3(1, 1, 1);
-      scene.add(this.cable);
-    }
+    if (this.weapon === 'coax') this.cable = new WhipCable(scene, this.mesh); // entre la main du lanceur et le bout
   }
 
   // Dégâts infligés (calculés par l'hôte). Condensateur : dégâts au centre de l'explosion.
@@ -160,10 +156,21 @@ export class Projectile {
         const target = ownerPos.clone(); target.y += 1.2;
         const to = target.sub(this.pos);
         if (to.length() < 0.8) { this.dead = true; this.caught = true; return; }
-        this.vel.copy(to.normalize().multiplyScalar(W.returnSpeed));
+        // Il fait demi-tour en virant, comme un vrai, et finit toujours par revenir dans la main
+        this.back = (this.back ?? 0) + dt;
+        const heading = this.vel.clone().normalize(), angle = heading.angleTo(to.normalize());
+        const step = TURN * (1 + this.back * 3) * dt;
+        if (angle > step) {
+          const axis = new THREE.Vector3().crossVectors(heading, to);
+          if (axis.lengthSq() < 1e-4) axis.set(0, 1, 0); // demi-tour complet : il vire à plat
+          heading.applyAxisAngle(axis.normalize(), step);
+        } else heading.copy(to);
+        this.vel.copy(heading.multiplyScalar(W.returnSpeed));
       }
       if (this.age > W.maxFlightTime) { this.dead = true; this.caught = true; return; }
-      this.mesh.rotation.y += dt * 20; // il tourne sur lui-même
+      this.mesh.blade.rotation.y += dt * 34; // il tourne sur lui-même…
+      const side = new THREE.Vector3(this.vel.z, 0, -this.vel.x).normalize(); // …penché dans son virage
+      this.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), side.multiplyScalar(this.returning ? 0.45 : 0.22).setY(1).normalize());
     } else if (this.weapon === 'coax') {
       const W = CONFIG.weapons.coax;
       if (!this.returning) {
@@ -190,22 +197,30 @@ export class Projectile {
     if (this.weapon === 'capacitor') {
       this.mesh.rotateOnAxis(this.spinAxis, dt * 13);
     } else if (this.weapon === 'coax') {
-      this.drawCable(ownerHand ?? this.pos);
+      this.cable.update(dt, ownerHand ?? this.pos, this.pos, Math.min(1, this.travelled / CONFIG.weapons.coax.range), this.returning);
     } else if (this.weapon !== 'boomerang') { // orienté dans le sens du vol
-      this.mesh.lookAt(this.pos.clone().add(this.vel));
+      this.mesh.lookAt(this.pos.clone().sub(this.vel)); // l'avant des modèles est vers -z
+      if (this.weapon === 'slingshot') this.mesh.scale.set(1.7, 1.7, 1.7 * (1 + this.vel.length() * 0.05)); // filé par la vitesse
     }
 
     if (this.weapon === 'capacitor') {
-      // Petites étincelles bleues derrière lui
+      // Il crépite entre ses pattes et fume un peu
       this.sparkTimer += dt;
-      if (this.sparkTimer > 0.04) {
+      if (this.sparkTimer > 0.045) {
         this.sparkTimer = 0;
-        particles.burst(this.pos, { color: 0x9fd8ff, count: 2, speed: 1.2, size: 0.035, life: 0.25, gravity: 0 });
+        const legs = new THREE.Vector3(0, -0.1, 0).applyQuaternion(this.mesh.quaternion).add(this.pos);
+        effects.arc(legs, legs.clone().add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.22)), { life: 0.045, size: 0.0045, parts: 6 });
+        if (Math.random() < 0.5) effects.sparks(legs, { count: 2, speed: 1.6, color: 0xbcd8ff, life: 0.25, size: 0.003 });
+        effects.puff(legs, { size: 0.03, grow: 0.12, life: 0.6, opacity: 0.22, rise: 0.12, spread: 0.01 });
       }
     } else if (touched) { // Collision avec le décor
-      if (this.weapon === 'boomerang') this.returning = true; // il rebondit et revient
+      if (this.weapon === 'boomerang') { // il rebondit et revient
+        this.strike(0.35);
+        this.vel.negate();
+        this.returning = true;
+      }
       else if (this.weapon === 'coax') { // le bout du câble claque contre le décor et revient
-        particles.burst(this.pos, { color: 0xd2d4d8, count: 6, speed: 2.5, size: 0.04, life: 0.3 });
+        this.strike(0.4);
         this.retract();
       } else { this.dead = true; this.hitWorld = true; } // (pour l'effet d'impact)
     }
@@ -225,42 +240,6 @@ export class Projectile {
       } else if (!this.returning && this.hitsWorld(colliders)) return true;
     }
     return false;
-  }
-
-  // Le câble ondule comme un fouet en partant (l'onde s'efface quand il se tend),
-  // puis pend un peu en revenant
-  drawCable(from) {
-    const to = this.pos;
-    const W = CONFIG.weapons.coax;
-    const along = tmp.subVectors(to, from);
-    const length = along.length();
-    const side = new THREE.Vector3().crossVectors(along, UP);
-    if (side.lengthSq() < 1e-6) side.set(1, 0, 0);
-    side.normalize();
-    const stretch = Math.min(1, this.travelled / W.range);
-    const wave = this.returning ? 0.1 : 0.35 * (1 - stretch);
-    const sag = this.returning ? Math.min(0.5, length * 0.1) : 0.03 * length;
-    const pts = this.cablePoints;
-    for (let i = 0; i <= CABLE_PIECES; i++) {
-      const s = i / CABLE_PIECES;
-      const bulge = Math.sin(Math.PI * s); // rien aux deux bouts, le plus au milieu
-      pts[i].lerpVectors(from, to, s);
-      pts[i].y -= sag * bulge;
-      pts[i].addScaledVector(side, Math.sin(s * Math.PI * 3 - this.age * 40) * wave * bulge);
-    }
-    for (let i = 0; i < CABLE_PIECES; i++) {
-      const a = pts[i], b = pts[i + 1];
-      const d = tmp.subVectors(b, a);
-      const len = d.length();
-      this.quat.setFromUnitVectors(UP, len > 1e-6 ? d.divideScalar(len) : UP);
-      this.scale.set(1, len, 1);
-      this.matrix.compose(a.clone().lerp(b, 0.5), this.quat, this.scale);
-      this.cable.setMatrixAt(i, this.matrix);
-    }
-    this.cable.count = CABLE_PIECES;
-    this.cable.instanceMatrix.needsUpdate = true;
-    // Le connecteur pointe dans le prolongement du câble
-    this.mesh.lookAt(tmp.subVectors(to, pts[CABLE_PIECES - 1]).add(to));
   }
 
   // Condensateur : il rebondit (en perdant de la vitesse) sur le plafond, les murs et le côté des meubles.
@@ -298,6 +277,14 @@ export class Projectile {
     if (this.bounces > 4) this.detonate(); // sécurité : coincé entre deux murs
   }
 
+  // Il frappe le décor : éclats, marque dans le mur, fléchette qui reste plantée, bruit de la matière touchée
+  strike(strength = this.weapon === 'slingshot' ? 0.45 + 0.75 * this.charge : 0.3) {
+    const dart = this.weapon === 'blowgun';
+    const { kind } = effects.impact(this.pos, this.vel, { strength, mark: strength > 0.42 ? 'dent' : null });
+    if (dart) effects.stickDart(this.pos, this.vel);
+    sfx.play('impact', this.pos.clone(), { kind, strength });
+  }
+
   hitsWorld(colliders) {
     // Boomerang et câble : grand rayon contre les joueurs, petit contre le décor (sinon ils accrochent tout)
     const r = this.weapon === 'boomerang' || this.weapon === 'coax' ? 0.1 : this.radius;
@@ -326,7 +313,7 @@ export class Projectile {
   }
 
   dispose() {
-    this.scene.remove(this.mesh);
-    if (this.cable) { this.scene.remove(this.cable); this.cable.dispose(); } // (forme et matière partagées : gardées)
+    this.scene.remove(this.mesh); // (formes et matières partagées : gardées)
+    this.cable?.dispose();
   }
 }

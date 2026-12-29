@@ -25,7 +25,7 @@ import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { Projectile, WEAPON_NAMES } from './weapons.js';
 import { sfx } from './audio.js';
-import { particles } from './effects.js';
+import { effects } from './effects.js';
 import { CHARACTERS } from './characters.js';
 import { sameTeam, teams } from './teams.js';
 import { nameOf } from './names.js';
@@ -200,11 +200,7 @@ export class Combat {
       if (!p.dead) p.update(dt, this.colliders, this.positionOf(p.owner), p.weapon === 'coax' ? this.handOf(p.owner) : null);
       if (!p.dead && this.isAuthority() && this.canAct()) this.checkHits(p);
       if (p.dead && p.exploded) this.explode(p);
-      else if (p.dead && p.hitWorld) {
-        // Impact contre le décor : petits éclats
-        particles.burst(p.pos, { color: 0xb0b0b0, count: 8, speed: 3, size: 0.05, life: 0.4 });
-        sfx.play('impact', p.pos);
-      }
+      else if (p.dead && p.hitWorld) p.strike(); // impact contre le décor : éclats, marque, fléchette plantée
       if (p.dead) this.removeProjectile(p.pid);
     }
   }
@@ -241,13 +237,9 @@ export class Combat {
     this.hitKids(p.owner, (feet) => distanceToBody(c, feet, K.radius, K.height) < W.blastRadius);
   }
 
-  // Étincelles électriques, flamme, fumée, bouts d'aluminium et onde de choc de 3 m
+  // Éclair bleuté, vapeur, étincelles, lambeaux d'aluminium et de papier jusqu'à 3 m
   blastEffect(c) {
-    particles.burst(c, { color: 0xbfe6ff, count: 18, speed: 9, size: 0.045, life: 0.35, gravity: 4, up: 1.2 });
-    particles.burst(c, { color: 0xffb347, count: 16, speed: 5, size: 0.13, life: 0.4, gravity: 2, up: 1.5 });
-    particles.burst(c, { color: 0x5b5b5b, count: 14, speed: 2.2, size: 0.3, life: 1.0, gravity: -1.5, up: 2 });
-    particles.burst(c, { color: 0xc9ccd4, count: 10, speed: 6, size: 0.05, life: 0.8, gravity: 9, up: 2 });
-    particles.shockwave(c, CONFIG.weapons.capacitor.blastRadius, 0xffd27a);
+    effects.capacitorBlast(c, CONFIG.weapons.capacitor.blastRadius);
     sfx.play('capBoom', c);
   }
 
@@ -259,14 +251,10 @@ export class Combat {
 
   // Position de la main d'un joueur (d'où part le câble coaxial)
   handOf(id) {
-    if (id === this.myId) return this.camera.localToWorld(HAND_OFFSET.clone());
+    if (id === this.myId) return this.viewmodel?.visible ? this.viewmodel.hand : this.camera.localToWorld(HAND_OFFSET.clone());
     const r = this.remotes.get(id);
     if (!r?.group.visible) return null;
-    if (r.parts?.hand) return r.parts.hand.getWorldPosition(new THREE.Vector3()); // personnage animé
-    // Forme simple : devant l'épaule droite
-    const yaw = r.group.rotation.y;
-    return r.group.position.clone().add(new THREE.Vector3(
-      -Math.sin(yaw) * 0.35 + Math.cos(yaw) * 0.25, 1.25, -Math.cos(yaw) * 0.35 - Math.sin(yaw) * 0.25));
+    return r.parts.hand.getWorldPosition(new THREE.Vector3());
   }
 
   allPlayerIds() {
@@ -350,7 +338,7 @@ export class Combat {
         if (p) this.stopProjectile(p, msg.target);
         if (msg.blocked) { // arrêté par la pancarte de Mael : aucun dégât
           // (pas d'éclats chez Mael lui-même : ils lui arriveraient en plein visage)
-          if (at && msg.target !== this.myId) particles.burst(at, { color: 0xffffff, count: 12, speed: 4 });
+          if (at && msg.target !== this.myId) effects.cardboard(at, p.vel);
           sfx.play('block', msg.target === this.myId ? null : at ?? null);
           break;
         }
@@ -359,19 +347,19 @@ export class Combat {
           this.ui.flashDamage();
           sfx.play('hurt');
         } else {
-          // Éclats rouges sur l'adversaire touché
+          // Poussière de vêtement là où l'adversaire est touché
           const pos = this.positionOf(msg.target);
-          if (pos) particles.burst(pos.clone().setY(pos.y + 1.2), { color: 0xe5484d, count: 10, speed: 3 });
+          const top = CHARACTERS[this.remotes.get(msg.target)?.character]?.top;
+          if (pos) effects.hitCloth(at ?? pos.clone().setY(pos.y + 1.2), p?.vel, top);
         }
         if (msg.by === this.myId) { this.ui.hitMarker(msg.hp <= 0); sfx.play('hit'); }
         break;
       }
 
       case 'kill': {
-        // Nuage aux couleurs du personnage éliminé
+        // Il part en fumée, dans une dernière décharge
         const pos = this.positionOf(msg.victim);
-        const ch = CHARACTERS[this.remotes.get(msg.victim)?.character];
-        if (pos) particles.burst(pos.clone().setY(pos.y + 1), { color: ch?.color ?? 0xffffff, count: 30, speed: 5, size: 0.12, life: 0.9, up: 2 });
+        if (pos) effects.vanish(pos);
         sfx.play(msg.victim === this.myId ? 'death' : msg.killer === this.myId ? 'kill' : 'impact', pos);
       }
         this.alive.set(msg.victim, false);

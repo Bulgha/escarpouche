@@ -43,15 +43,14 @@ export class RemotePlayer {
     setAvatarWeaponVisible(this.parts, true);
   }
 
-  // Animation de tir quand ce joueur tire (le boomerang quitte la main jusqu'à son retour).
-  // 'throw' : simple geste de lancer (écharpe de Victor, bouteille de Julien…)
+  // Geste de tir quand ce joueur tire (le boomerang quitte la main jusqu'à son retour).
+  // 'throw' : simple geste de lancer, de la main gauche (écharpe de Victor, bouteille de Julien…)
   playShot(weapon) {
-    const thrown = ['boomerang', 'capacitor', 'coax', 'throw'].includes(weapon);
-    playShot(this.parts, thrown ? 'throw' : 'shoot');
-    if (weapon === 'boomerang') setTimeout(() => setAvatarWeaponVisible(this.parts, false), 250);
+    playShot(this.parts, weapon);
+    if (weapon === 'boomerang') setTimeout(() => setAvatarWeaponVisible(this.parts, false), 70);
     if (weapon === 'capacitor') { // il lance son condensateur… et en reprend un autre
-      setTimeout(() => setAvatarWeaponVisible(this.parts, false), 250);
-      setTimeout(() => this.weaponBack(), 900);
+      setTimeout(() => setAvatarWeaponVisible(this.parts, false), 70);
+      setTimeout(() => this.weaponBack(), 560);
     }
     if (weapon === 'coax') { // le bout du câble quitte la main pendant le coup de fouet (voir weapons.js)
       const end = this.parts.weapon?.getObjectByName('cableEnd');
@@ -101,6 +100,7 @@ export class RemotePlayer {
   update(dt = 1 / 60) {
     // Le modèle animé vient de finir de charger : on remplace la forme simple
     if (this.parts.simple && hasModel(this.character)) this.buildAvatar(this.character);
+    setAvatarWeapon(this.parts, this.weapon); // … et son arme aussi
     if (this.marker) this.marker.rotation.y += dt * 2;
 
     const b = this.buffer;

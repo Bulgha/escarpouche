@@ -3,9 +3,8 @@
 // - Personnages (hugues, arthur, gaspouille) : modèles animés, fabriqués par blender/animer.ps1
 //   à partir des modèles d'origine (squelette + animations Repos, Marche, Tir, Lancer).
 // - Julien, Mael, Victor et Gilles n'ont pas (encore) de modèle : forme simple avec leur visage.
-// - Objets facultatifs (générateur, pince à ramasser de « Fin de séance ») : s'ils sont absents,
-//   la forme simple dessinée par le code est gardée.
 // - Vraie salle de TP (salle_tp.glb) : chargée seulement quand on y va (voir realRoom.js).
+// - Objets des attaques (mains, armes, capacites, generateur) : voir fx/props.js.
 
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -17,8 +16,6 @@ export const MODEL_FILES = {
   hugues: 'hugues.glb',
   arthur: 'arthur.glb',
   gaspouille: 'gaspouille.glb',
-  generator: 'generateur.glb',
-  pince: 'pince.glb',
 };
 
 const loaded = {}; // nom → { scene, animations }

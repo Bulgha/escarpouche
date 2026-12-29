@@ -18,7 +18,7 @@ import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { getModel } from './models.js';
 import { sfx } from './audio.js';
-import { particles } from './effects.js';
+import { effects } from './effects.js';
 import { sameTeam } from './teams.js';
 import { HuguesAbilities } from './abilities/hugues.js';
 import { ArthurAbilities } from './abilities/arthur.js';
@@ -334,7 +334,7 @@ export class Abilities {
     const at = msg.o ? new THREE.Vector3(...msg.o) : null;
     if (msg.a === 'generator') {
       sfx.play('place', at);
-      particles.burst(at, { color: 0x999999, count: 16, speed: 3, life: 0.5 });
+      effects.cloud(at, 0.35);
       this.generators.get(msg.id)?.dispose(); // un seul à la fois par joueur
       this.generators.set(msg.id, new Generator(this.scene, this.colliders, msg.id,
         new THREE.Vector3(...msg.o), msg.yaw));

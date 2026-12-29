@@ -15,7 +15,11 @@ import { Match } from './match.js';
 import { Abilities } from './abilities.js';
 import { Viewmodel } from './viewmodel.js';
 import { preloadModels } from './models.js';
-import { particles } from './effects.js';
+import { effects } from './effects.js';
+import { loadProps } from './fx/props.js';
+import { initEnvironment } from './fx/environment.js';
+import { shake } from './fx/shake.js';
+import { Screen } from './fx/screen.js';
 import { sfx } from './audio.js';
 import { teams, teamOf, membersOf } from './teams.js';
 import { names, nameOf } from './names.js';
@@ -23,6 +27,7 @@ import { Portraits } from './portraits.js';
 
 // Modèles .glb facultatifs (public/models/) : chargés en arrière-plan
 preloadModels();
+loadProps(); // armes, mains, objets des capacités
 
 // ---------- Rendu ----------
 // Réglages sobres en mémoire graphique : avec plusieurs onglets du jeu ouverts sur le même PC
@@ -65,9 +70,10 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x202830);
 
 const camera = new THREE.PerspectiveCamera(80, innerWidth / innerHeight, 0.05, 200);
-scene.add(camera); // nécessaire pour afficher l'arme tenue en main (accrochée à la caméra)
-const viewmodel = new Viewmodel(camera);
-particles.init(scene);
+scene.add(camera);
+const viewmodel = new Viewmodel(camera); // mains et arme du joueur
+initEnvironment(renderer);
+shake.init(camera);
 sfx.init(camera);
 
 addEventListener('resize', () => {
@@ -90,6 +96,9 @@ scene.add(sky, sun);
 // La salle dépend du mode (CONFIG.match.rooms) : la salle de TP, ou la grande salle en 3c3 ;
 // l'hôte peut aussi choisir la vraie salle de TP, dans tous les modes
 const arena = new Arena({ scene, renderer, camera });
+effects.init(scene, camera, arena);
+viewmodel.init();
+const screen3d = new Screen(renderer, scene, camera, viewmodel);
 const roomFor = (mode, choice) => (CONFIG[choice]?.spawns ? choice : CONFIG.match.rooms[mode] ?? 'arena');
 arena.onChange = (r) => {
   // Le soleil éclaire la salle de biais : sa zone d'ombres doit déborder un peu de la salle
@@ -101,6 +110,8 @@ arena.onChange = (r) => {
   sky.intensity = light.ambient;
   sun.intensity = light.sun;
   sun.position.set(...light.sunPosition);
+  viewmodel.setLight(light);
+  effects.setRoom(r);
 };
 arena.use('arena');
 const input = new Input(renderer.domElement);
@@ -389,7 +400,7 @@ function loop() {
   match.tick();
   combat.update(dt, input);
   abilities.update(dt, input);
-  particles.update(dt);
+  effects.update(dt);
   sfx.update();
   viewmodel.update(dt, {
     speed: Math.hypot(player.velocity.x, player.velocity.z) * (player.onGround ? 1 : 0.2),
@@ -397,6 +408,8 @@ function loop() {
     itemOut: combat.itemOut, // boomerang en vol, condensateur lancé, bout du câble parti
     visible: player.alive && match.phase !== 'pick' && !abilities.handsBusy(), // arme rangée : pancarte, pipi, ligoté…
     shake: abilities.shaking, // Tremblement de Gilles (ou son Auto-tremblement)
+    down: input.locked && input.mouseDown && combat.canShoot(),
+    fallSpeed: player.onGround ? 0 : player.velocity.y,
   });
   // Effets des capacités sur l'écran : flou, vue aplatie, figé, endormi, bourré
   const blurLeft = abilities.blurUntil - performance.now() / 1000;
@@ -415,7 +428,7 @@ function loop() {
   sinceRender += dt;
   if (!ui.covered || sinceRender > 1) {
     sinceRender = 0;
-    renderer.render(scene, camera);
+    screen3d.render();
   }
 
   // Affichage 3D coupé par le navigateur (mémoire graphique pleine) et pas revenu : on le dit
@@ -434,4 +447,4 @@ function loop() {
 loop();
 
 // Accès depuis la console du navigateur pour déboguer
-window.game = { renderer, scene, player, arena, room, net, remotes, combat, input, match, camera, abilities, viewmodel, particles, sfx, ui, teams };
+window.game = { renderer, scene, player, arena, room, net, remotes, combat, input, match, camera, abilities, viewmodel, effects, sfx, ui, teams };

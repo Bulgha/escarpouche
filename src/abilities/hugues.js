@@ -23,7 +23,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { room } from '../map.js';
 import { sfx } from '../audio.js';
-import { particles } from '../effects.js';
+import { effects } from '../effects.js';
 import { getModel } from '../models.js';
 import { TEAM_INFO, teamOf } from '../teams.js';
 import { nameOf } from '../names.js';
@@ -445,8 +445,8 @@ class FloorPliers {
   pick() {
     this.picked = true;
     this.group.visible = false;
-    particles.burst(this.pos, { color: 0xd5d8dd, count: 10, speed: 3, size: 0.05, life: 0.5, up: 2 });
-    particles.burst(this.pos, { color: this.color, count: 10, speed: 2.5, size: 0.05, life: 0.5, up: 2 });
+    effects.cloud(this.pos, 0.35);
+    effects.cloud(this.pos, 0.35);
   }
 
   dispose() {

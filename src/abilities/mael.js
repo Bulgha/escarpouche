@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { sfx } from '../audio.js';
-import { particles } from '../effects.js';
+import { effects } from '../effects.js';
 import { now, forward, mat, disposeTree } from './common.js';
 
 const M = CONFIG.characters.mael;
@@ -121,7 +121,7 @@ export class MaelAbilities {
       if (!r?.group.visible) continue;
       const mouth = r.group.position.clone().addScaledVector(forward(r.group.rotation.y), 0.22);
       mouth.y += 1.55;
-      particles.burst(mouth, { color: 0xcfeeff, count: 3, speed: 0.5, size: 0.045, life: 0.7, gravity: 7, up: 0.2 });
+      effects.cloud(mouth, 0.35);
     }
   }
 

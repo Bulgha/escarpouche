@@ -15,7 +15,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { room } from '../map.js';
 import { sfx } from '../audio.js';
-import { particles } from '../effects.js';
+import { effects } from '../effects.js';
 import { sameTeam } from '../teams.js';
 import { now, forward, disposeTree } from './common.js';
 
@@ -116,7 +116,7 @@ export class ArthurAbilities {
       case 'wig': {
         this.wigs.set(msg.wid, new FloorWig(ctx.scene, msg.id, at));
         sfx.play('hair', at);
-        particles.burst(at.clone().setY(at.y + 0.2), { color: 0xe2743a, count: 14, speed: 2, size: 0.06, life: 0.5, up: 1.5 });
+        effects.cloud(at.clone().setY(at.y + 0.2), 0.35);
         // Trop de perruques posées par ce joueur : la plus ancienne disparaît
         const mine = [...this.wigs].filter(([, w]) => w.owner === msg.id);
         if (mine.length > A.redHair.maxActive) this.removeWig(mine[0][0]);
@@ -124,7 +124,7 @@ export class ArthurAbilities {
       }
       case 'wigGrab': {
         const w = this.wigs.get(msg.wid);
-        if (w) particles.burst(w.pos.clone().setY(w.pos.y + 0.3), { color: 0xe2743a, count: 20, speed: 3, size: 0.07, life: 0.6, up: 2.5 });
+        if (w) effects.cloud(w.pos.clone().setY(w.pos.y + 0.3), 0.35);
         this.removeWig(msg.wid);
         this.putOn(msg.victim);
         break;
@@ -255,7 +255,7 @@ class Airstrike {
       this.marker.visible = false;
       this.blast.visible = true;
       if (combat) this.applyDamage(combat, abilities);
-      particles.explosion(this.pos.clone().setY(0.3), S.radius);
+      effects.explosion(this.pos, S.radius);
       sfx.play('explosion', this.pos);
     }
     if (this.exploded) {

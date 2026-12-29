@@ -21,12 +21,12 @@ export function lerpAngle(a, b, k) {
 export const mat = (color, extra = {}) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.75, ...extra });
 
 // Libère la mémoire graphique d'un objet qu'on vient de retirer de la scène
-// (ses formes et ses matières ; les textures partagées, elles, sont gardées)
+// (ses formes et ses matières ; celles que des copies partagent, voir fx/props.js, et les textures sont gardées)
 export function disposeTree(root) {
   root.traverse((o) => {
     if (!o.isMesh) return;
-    o.geometry?.dispose();
-    for (const m of [].concat(o.material)) m?.dispose();
+    if (!o.geometry?.userData.shared) o.geometry?.dispose();
+    for (const m of [].concat(o.material)) if (!m?.userData.shared) m?.dispose();
   });
 }
 

@@ -15,7 +15,7 @@ import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { room } from '../map.js';
 import { sfx } from '../audio.js';
-import { particles } from '../effects.js';
+import { effects } from '../effects.js';
 import { sameTeam } from '../teams.js';
 import { forward, rightOf, disposeTree } from './common.js';
 
@@ -279,9 +279,9 @@ class JagerBottle {
     this.scene.remove(this.mesh);
     const p = this.mesh.position.clone();
     // Éclats de verre vert, bouts d'étiquette, gerbe de liqueur brune
-    particles.burst(p, { color: 0x1d4a26, count: 18, speed: 4, size: 0.05, life: 0.7, up: 1.5 });
-    particles.burst(p, { color: 0xf07a1a, count: 5, speed: 3, size: 0.04, life: 0.6, up: 1.5 });
-    particles.burst(p, { color: 0x4a1d0c, count: 16, speed: 3, size: 0.06, life: 0.6, up: 2 });
+    effects.cloud(p, 0.35);
+    effects.cloud(p, 0.35);
+    effects.cloud(p, 0.35);
     const ground = this.impact.y + 0.015;
     this.puddle = new THREE.Mesh(new THREE.CircleGeometry(0.8, 20).rotateX(-Math.PI / 2),
       new THREE.MeshBasicMaterial({ color: 0x4a1d0c, transparent: true, opacity: 0.8, depthWrite: false }));
@@ -379,7 +379,7 @@ class PeeStream {
     mesh.scale.setScalar(0.6 + Math.random() * 0.6);
     this.scene.add(mesh);
     this.puddles.push({ mesh, age: 0 });
-    particles.burst(new THREE.Vector3(p.x, 0.05, p.z), { color: 0xf5d533, count: 3, speed: 1.5, size: 0.04, life: 0.3 });
+    effects.cloud(new THREE.Vector3(p.x, 0.05, p.z), 0.35);
   }
 
   // Hôte uniquement : toutes les 0,25 s, blesse les adversaires qui se trouvent sur le trajet du jet

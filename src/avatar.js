@@ -1,14 +1,16 @@
 // Avatar 3D d'un personnage (vu par les autres).
 //
 // - Si le modèle animé du personnage est chargé (public/models/*.glb, fait avec Blender) :
-//   il joue "Repos" ou "Marche" selon la vitesse, "Tir" / "Lancer" à chaque tir,
-//   le buste et la tête suivent la visée, et l'arme est tenue dans la main droite.
+//   il joue "Repos" ou "Marche" selon la vitesse, le buste et la tête suivent la visée.
 // - Sinon (chargement en cours, fichier absent) : forme low-poly dessinée par le code.
+// Dans les deux cas, les bras tiennent l'arme et font les gestes de tir (avatarArms.js).
 
 import * as THREE from 'three';
 import { CHARACTERS } from './characters.js';
 import { getCharacterModel } from './models.js';
 import { makeHeldWeapon } from './heldWeapons.js';
+import { AvatarArms, closeHands } from './avatarArms.js';
+import { hasProp } from './fx/props.js';
 
 const loader = new THREE.TextureLoader();
 const faceTextures = {};
@@ -34,13 +36,15 @@ const mat = (color) => new THREE.MeshStandardMaterial({ color, flatShading: true
 // Crée l'avatar. L'avant du personnage est -z (comme la caméra).
 export function buildAvatar(key, weapon = 'slingshot') {
   const model = getCharacterModel(key);
-  const parts = model ? buildAnimated(model) : buildSimple(key);
+  const parts = model ? buildAnimated(key, model) : buildSimple(key);
+  parts.hand = parts.root.getObjectByName('hand_R');
+  if (parts.hand) parts.grip = new AvatarArms(parts, key);
   setAvatarWeapon(parts, weapon);
   return parts;
 }
 
 // ---------------------------------------------------------------- modèle animé
-const X_AXIS = new THREE.Vector3(1, 0, 0);
+const X_AXIS = new THREE.Vector3(1, 0, 0), Y_AXIS = new THREE.Vector3(0, 1, 0);
 const tmpQ = new THREE.Quaternion();
 
 // Orientation d'un objet par rapport au modèle (en pose de repos)
@@ -49,17 +53,10 @@ function modelSpaceQuat(obj, model) {
   for (let o = obj; o && o !== model; o = o.parent) q.premultiply(o.quaternion);
   return q;
 }
-function modelSpaceMatrix(obj, model) {
-  const m = new THREE.Matrix4();
-  for (let o = obj; o && o !== model; o = o.parent) {
-    o.updateMatrix();
-    m.premultiply(o.matrix);
-  }
-  return m;
-}
 
-function buildAnimated({ scene, clips }) {
+function buildAnimated(key, { scene, clips }) {
   const root = new THREE.Group();
+  closeHands(scene, key);
   scene.rotation.y = Math.PI; // le modèle regarde vers +z, le jeu vers -z
   root.add(scene);
   scene.traverse((o) => {
@@ -75,46 +72,33 @@ function buildAnimated({ scene, clips }) {
     .map(([name, k]) => ({ bone: scene.getObjectByName(name), k }))
     .filter((p) => p.bone)
     .map((p) => ({ ...p, rest: p.bone.quaternion.clone(), parentQ: modelSpaceQuat(p.bone.parent, scene) }));
-  return { root, model: scene, mixer, actions, pitchBones, move: 0, hand: scene.getObjectByName('hand_R') };
+  return { root, model: scene, mixer, actions, pitchBones, move: 0 };
 }
 
-// Arme tenue en main (modèle animé uniquement)
+// Arme tenue dans la main droite (refaite quand son modèle réaliste a fini de charger)
 export function setAvatarWeapon(parts, type) {
-  if (!parts.hand || parts.weaponType === type) return;
+  if (!parts.grip || (parts.weaponType === type && parts.weapon.userData.real === hasProp('Fronde'))) return;
+  const visible = parts.weapon?.visible ?? true;
   parts.weapon?.removeFromParent();
   parts.weaponType = type;
-  const w = makeHeldWeapon(type);
-  // On place l'arme dans la main, pointée vers l'avant du personnage (+z du modèle)
-  const handM = modelSpaceMatrix(parts.hand, parts.model);
-  const handPos = new THREE.Vector3().setFromMatrixPosition(handM);
-  const wanted = new THREE.Matrix4().compose(
-    handPos.add(new THREE.Vector3(0, 0.02, 0.05)),
-    new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI),
-    new THREE.Vector3(1, 1, 1));
-  w.matrix.copy(handM.invert().multiply(wanted));
-  w.matrix.decompose(w.position, w.quaternion, w.scale);
-  parts.hand.add(w);
-  parts.weapon = w;
+  parts.weapon = makeHeldWeapon(type);
+  parts.weapon.visible = visible;
+  parts.grip.weaponInHand(type).decompose(parts.weapon.position, parts.weapon.quaternion, parts.weapon.scale);
+  parts.hand.add(parts.weapon);
 }
 
 export function setAvatarWeaponVisible(parts, v) {
   if (parts.weapon) parts.weapon.visible = v;
 }
 
-// Joue l'animation de tir : 'throw' (boomerang, écharpe, bouteille…) ou 'shoot' (lance-pierre, sarbacane)
-export function playShot(parts, kind) {
-  const a = parts.actions?.[kind === 'throw' ? 'Lancer' : 'Tir'];
-  if (!a) return;
-  a.reset();
-  a.setLoop(THREE.LoopOnce, 1);
-  a.play();
-}
+// Geste de tir : avec son arme ('slingshot', 'boomerang'…) ou de la main gauche ('throw' : bouteille, écharpe…)
+export const playShot = (parts, weapon) => parts.grip?.shoot(weapon);
 
 // ---------------------------------------------------------------- forme simple (secours)
 function buildSimple(key) {
   const ch = CHARACTERS[key];
   const root = new THREE.Group();
-  const parts = { root, legs: [], arms: [], head: null, walk: 0, simple: true };
+  const parts = { root, legs: [], head: null, walk: 0, simple: true };
   const top = mat(ch.top), legs = mat(ch.legs), skin = mat(ch.skin), shoes = mat(ch.shoes);
 
   // Jambes (pivot à la hanche pour la marche)
@@ -137,21 +121,24 @@ function buildSimple(key) {
   belt.position.y = 0.87;
   root.add(torso, belt);
 
-  // Bras tendus vers l'avant (en position de visée), pivot à l'épaule.
+  // Bras articulés : les mêmes os que les modèles animés, chacun le long de son axe y (voir avatarArms.js).
   // Haut du bras couleur du haut, avant-bras couleur des manches (peau si t-shirt).
-  const sleeve = mat(ch.sleeve ?? ch.top);
-  for (const s of [-1, 1]) {
-    const shoulder = new THREE.Group();
-    shoulder.position.set(s * 0.34, 1.4, 0);
-    const upper = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, 0.22), top);
-    upper.position.set(-s * 0.06, -0.05, -0.105);
-    const forearm = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, 0.33), sleeve);
-    forearm.position.set(-s * 0.06, -0.05, -0.38);
-    const hand = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), skin);
-    hand.position.set(-s * 0.1, -0.05, -0.58);
-    shoulder.add(upper, forearm, hand);
-    parts.arms.push(shoulder);
-    root.add(shoulder);
+  const body = new THREE.Group(), sleeve = mat(ch.sleeve ?? ch.top);
+  body.rotation.y = Math.PI; // comme les modèles : l'avant vers +z
+  root.add(body);
+  for (const [s, side] of [[-1, 'R'], [1, 'L']]) {
+    const bone = (name, y, parent) => {
+      const b = new THREE.Group();
+      b.name = `${name}_${side}`;
+      b.position.y = y;
+      parent.add(b);
+      return b;
+    };
+    const upper = bone('upper_arm', 1.37, body), fore = bone('forearm', 0.27, upper), hand = bone('hand', 0.26, fore);
+    upper.position.x = s * 0.3;
+    upper.add(new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.32, 0.15).translate(0, 0.12, 0), top));
+    fore.add(new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.27, 0.13).translate(0, 0.115, 0), sleeve));
+    hand.add(new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.105, 0.09).translate(0, 0.035, -0.012), skin));
   }
 
   // Tête : visage du portrait devant, cheveux dessus et derrière
@@ -184,7 +171,10 @@ function buildSimple(key) {
 
 // ---------------------------------------------------------------- animation
 // speed : vitesse au sol (m/s) · pitch : visée haut/bas · dir : 1 en avançant, -1 en reculant
+const held = { type: '', item: null };
 export function animateAvatar(parts, dt, speed, pitch = 0, dir = 1) {
+  held.type = parts.weaponType;
+  held.item = parts.weapon;
   if (parts.mixer) {
     const target = Math.min(1, speed / 2.5);
     parts.move += (target - parts.move) * Math.min(1, dt * 10);
@@ -202,6 +192,11 @@ export function animateAvatar(parts, dt, speed, pitch = 0, dir = 1) {
       tmpQ.premultiply(p.parentQ.clone().invert()).multiply(p.parentQ);
       p.bone.quaternion.premultiply(tmpQ);
     }
+    if (!parts.grip) return;
+    // Le buste accompagne le geste de lancer, puis les bras prennent leur place
+    const chest = parts.pitchBones[0];
+    if (chest) chest.bone.quaternion.multiply(tmpQ.setFromAxisAngle(Y_AXIS, parts.grip.twist));
+    parts.grip.update(dt, held, pitch, Marche ? (Marche.time / Marche.getClip().duration) * Math.PI * 2 : 0, parts.move);
     return;
   }
   const moving = Math.min(1, speed / 6);
@@ -211,6 +206,6 @@ export function animateAvatar(parts, dt, speed, pitch = 0, dir = 1) {
     parts.legs[0].rotation.x = swing;
     parts.legs[1].rotation.x = -swing;
   }
-  for (const a of parts.arms) a.rotation.x = pitch;
   if (parts.head) parts.head.rotation.x = pitch * 0.6;
+  parts.grip.update(dt, held, pitch, parts.walk, moving);
 }
