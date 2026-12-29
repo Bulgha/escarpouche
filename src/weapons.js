@@ -107,6 +107,9 @@ export class Projectile {
     // Boomerang et câble : aller puis retour
     this.travelled = 0;
     this.returning = false;
+    this.turning = false; // boomerang : demi-tour en cours, en l'air
+    this.back = 0;        // …depuis combien de temps il revient (s)
+    this.lean = 0.22;     // …et son inclinaison
 
     this.mesh = makeMesh(this.weapon);
     this.mesh.position.copy(this.pos);
@@ -140,6 +143,32 @@ export class Projectile {
     sfx.play('coaxCrack', this.pos);
   }
 
+  // Boomerang : il a touché un mur ou quelqu'un, il rebondit et repart vers son lanceur
+  // (déjà sur le retour, il continue sa route)
+  turnBack() {
+    if (this.returning && !this.turning) return;
+    this.returning = true;
+    this.turning = false;
+    this.vel.negate();
+  }
+
+  // Boomerang qui revient. to : ce qu'il reste à parcourir jusqu'au lanceur.
+  // Comme un vrai, il vire à plat et vers la gauche, de plus en plus serré, puis file droit vers la main.
+  steer(to, dt) {
+    this.back += dt;
+    const { vel } = this, speed = Math.hypot(vel.x, vel.z), step = TURN * (1 + this.back * 3) * dt;
+    const aim = Math.atan2(to.x, to.z);
+    let heading = speed > 0.1 ? Math.atan2(vel.x, vel.z) : aim;
+    let gap = Math.atan2(Math.sin(aim - heading), Math.cos(aim - heading));
+    if (this.turning && gap < -2.4) gap += Math.PI * 2; // demi-tour presque complet : par la gauche
+    if (Math.abs(gap) <= step) this.turning = false;
+    heading += Math.max(-step, Math.min(step, gap));
+    // En hauteur, il rejoint doucement la ligne qui mène à la main : il ne passe jamais sous le sol
+    let slope = vel.y / Math.max(speed, 0.1);
+    slope += (to.y / Math.max(0.5, Math.hypot(to.x, to.z)) - slope) * (1 - Math.exp(-dt * 12));
+    vel.set(Math.sin(heading), slope, Math.cos(heading)).normalize().multiplyScalar(CONFIG.weapons.boomerang.returnSpeed);
+  }
+
   // ownerPos : position actuelle du lanceur (retour du boomerang)
   // ownerHand : position de sa main (départ et retour du câble)
   update(dt, colliders, ownerPos, ownerHand = null) {
@@ -150,28 +179,21 @@ export class Projectile {
       if (!this.returning) {
         this.vel.copy(this.dir).multiplyScalar(W.speed);
         this.travelled += W.speed * dt;
-        if (this.travelled >= W.range) this.returning = true;
+        if (this.travelled >= W.range) this.returning = this.turning = true; // au bout de sa course : il vire
       }
       if (this.returning && ownerPos) {
         // Revient vers le torse du lanceur
         const target = ownerPos.clone(); target.y += 1.2;
         const to = target.sub(this.pos);
         if (to.length() < 0.8) { this.dead = true; this.caught = true; return; }
-        // Il fait demi-tour en virant, comme un vrai, et finit toujours par revenir dans la main
-        this.back = (this.back ?? 0) + dt;
-        const heading = this.vel.clone().normalize(), angle = heading.angleTo(to.normalize());
-        const step = TURN * (1 + this.back * 3) * dt;
-        if (angle > step) {
-          const axis = new THREE.Vector3().crossVectors(heading, to);
-          if (axis.lengthSq() < 1e-4) axis.set(0, 1, 0); // demi-tour complet : il vire à plat
-          heading.applyAxisAngle(axis.normalize(), step);
-        } else heading.copy(to);
-        this.vel.copy(heading.multiplyScalar(W.returnSpeed));
+        this.steer(to, dt);
       }
       if (this.age > W.maxFlightTime) { this.dead = true; this.caught = true; return; }
       this.mesh.blade.rotation.y += dt * 34; // il tourne sur lui-même…
-      const side = new THREE.Vector3(this.vel.z, 0, -this.vel.x).normalize(); // …penché dans son virage
-      this.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), side.multiplyScalar(this.returning ? 0.45 : 0.22).setY(1).normalize());
+      const lean = this.turning ? 0.95 : this.returning ? 0.3 : 0.22; // …penché vers l'intérieur de son virage
+      this.lean += (lean - this.lean) * (1 - Math.exp(-dt * 12));
+      const side = new THREE.Vector3(this.vel.z, 0, -this.vel.x).normalize();
+      this.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), side.multiplyScalar(this.lean).setY(1).normalize());
     } else if (this.weapon === 'coax') {
       const W = CONFIG.weapons.coax;
       if (!this.returning) {
@@ -219,8 +241,7 @@ export class Projectile {
     } else if (touched) { // Collision avec le décor
       if (this.weapon === 'boomerang') { // il rebondit et revient
         this.strike(0.35);
-        this.vel.negate();
-        this.returning = true;
+        this.turnBack();
       }
       else if (this.weapon === 'coax') { // le bout du câble claque contre le décor et revient
         this.strike(0.4);
@@ -231,7 +252,7 @@ export class Projectile {
   }
 
   // Avance pendant dt. Renvoie true si le projectile touche le décor : il est alors arrêté juste là.
-  // Boomerang et câble qui reviennent : rien ne les arrête.
+  // Boomerang et câble qui reviennent tout droit dans la main : rien ne les arrête.
   move(dt, colliders) {
     const steps = Math.max(1, Math.ceil((this.vel.length() * dt) / MAX_STEP));
     for (let i = 0; i <= steps && !this.dead; i++) { // i = 0 : le point de départ (tireur collé à un mur)
@@ -240,7 +261,7 @@ export class Projectile {
         // Explose en redescendant à 1 m du sol ; rebondit sur les murs et le plafond
         if (this.vel.y < 0 && this.pos.y <= CONFIG.weapons.capacitor.burstHeight) this.detonate();
         else this.bounce(colliders);
-      } else if (!this.returning && this.hitsWorld(colliders)) return true;
+      } else if ((!this.returning || this.turning) && this.hitsWorld(colliders)) return true;
     }
     return false;
   }

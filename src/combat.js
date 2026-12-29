@@ -214,7 +214,7 @@ export class Combat {
   stopProjectile(p, target = null) {
     if (p.weapon === 'boomerang') { // il repart vers son lanceur
       if (target) p.hitTargets.add(target);
-      p.returning = true;
+      p.turnBack();
     } else if (p.weapon === 'coax') p.retract(); // le câble revient dans la main
     else if (p.weapon === 'capacitor') p.detonate(); // il explose
     else this.removeProjectile(p.pid);
@@ -288,7 +288,7 @@ export class Combat {
       }
       const killed = this.applyDamage(id, p.damage, p.owner, p.pid);
       if (killed || p.weapon !== 'boomerang') return true; // un caillou, une fléchette, un coup de câble : une seule fois
-      p.returning = true;                                    // le boomerang repart vers son lanceur
+      p.turnBack();                                          // le boomerang rebondit et repart vers son lanceur
     }
     // Il a fini dans un mur, mais un enfant de Gaspouille était sur le chemin
     const K = CONFIG.characters.gaspouille.kid;
