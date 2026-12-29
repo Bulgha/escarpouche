@@ -132,7 +132,7 @@ function prepare(model, reflections, group) {
   model.traverse((o) => {
     if (!o.isMesh) return;
     const outside = o.name.startsWith('Toit_'); // le toit voisin, au soleil
-    o.receiveShadow = !outside;
+    o.receiveShadow = true;
     if (o.material.transparent) { // les vitres avant les effets du jeu (fumée, zones…)
       o.renderOrder = -1;
       o.layers.set(FX_LAYER);
@@ -188,7 +188,7 @@ const FRAGMENT_TOOLS = /* glsl */`
 
   // Ombre des joueurs et des objets du jeu, de 0 (à l'ombre) à 1. Celle de Three.js fait 17 mesures partout ;
   // ici 5 suffisent, sauf sur le bord d'une ombre.
-  #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0 && !defined(OUTSIDE)
+  #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
     float lit(vec2 p, float depth) {
       return step(depth, unpackRGBAToDepth(textureLod(directionalShadowMap[0], p, 0.0)));
     }
@@ -254,7 +254,11 @@ const FRAGMENT_LIGHT = /* glsl */`
   // Le relief des matières prend un peu mieux la lumière quand il regarde vers le haut
   vec3 up = vec3(viewMatrix[1]);
   float relief = clamp(1.0 + 1.1 * dot(normal - nonPerturbedNormal, up), 0.45, 1.6);
-  float shadow = mix(0.5, 1.0, gameShadow());
+  #ifdef OUTSIDE // en plein soleil, une ombre est bien plus marquée
+    float shadow = mix(0.25, 1.0, gameShadow());
+  #else
+    float shadow = mix(0.5, 1.0, gameShadow());
+  #endif
   vec3 irradiance = light * PI * relief * shadow;
   vec3 iblIrradiance = vec3(0.0);
   vec3 clearcoatRadiance = vec3(0.0);

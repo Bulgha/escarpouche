@@ -28,20 +28,21 @@ export function mouthOf(text) {
 }
 
 export class Speech {
-  // lines : générateur de phrases, sans fin · show(texte) affiche le sous-titre
-  constructor({ lines, show, pitch = 1.2, rate = 1.12 }) {
-    Object.assign(this, { lines, show, pitch, rate });
+  // lines : générateur de phrases, sans fin (ou rien : on appelle say) · show(texte) affiche le sous-titre
+  // like : noms de voix préférés · tune : hauteur des syllabes fabriquées
+  constructor({ lines = null, show, pitch = 1.2, rate = 1.12, like = LIKED, tune = 1 }) {
+    Object.assign(this, { lines, show, pitch, rate, like, tune });
     this.pause = 0;     // secondes avant la phrase suivante
     this.line = null;
     this.mouth = { A: 0, E: 0, O: 0, M: 0 };
     this.stopped = false;
   }
 
-  // Voix française du navigateur, de préférence celle d'une femme
+  // Voix française du navigateur
   voice() {
     if (!synth || Speech.broken) return null;
     const french = synth.getVoices().filter((v) => /^fr/i.test(v.lang));
-    return french.find((v) => LIKED.test(v.name)) ?? french[0] ?? null;
+    return french.find((v) => this.like.test(v.name)) ?? french[0] ?? null;
   }
 
   // at : d'où vient la voix
@@ -78,7 +79,7 @@ export class Speech {
     if (this.stopped) return;
     if (!line) {
       this.pause -= dt;
-      if (this.pause <= 0) this.say(this.lines.next().value, at);
+      if (this.pause <= 0 && this.lines) this.say(this.lines.next().value, at);
       return;
     }
     if (line.waiting != null) {
@@ -95,7 +96,7 @@ export class Speech {
     if (!line.spoken) { // syllabes fabriquées
       while (line.next < line.moves.length && line.moves[line.next].at <= line.t) {
         const m = line.moves[line.next++];
-        if (m.shape !== 'M') sfx.play(`voice${m.shape}`, at, { rate: 1 + 0.13 * Math.sin(m.char * 2.4) + (/\?\s*$/.test(line.text) ? 0.25 * (m.at / line.seconds) ** 2 : 0) });
+        if (m.shape !== 'M') sfx.play(`voice${m.shape}`, at, { rate: this.tune * (1 + 0.13 * Math.sin(m.char * 2.4) + (/\?\s*$/.test(line.text) ? 0.25 * (m.at / line.seconds) ** 2 : 0)) });
       }
       if (line.t > line.seconds) this.finish();
     } else if (line.t > line.seconds * 2.5 + 3) this.finish(); // la fin n'a jamais été annoncée

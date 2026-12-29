@@ -4,6 +4,7 @@
 // sfx.play('slingshot', position, { strength })     un son court (position facultative)
 //   strength : force, de 0 à 1 et plus (un choc faible est aussi plus sourd) · kind : matière touchée (impact)
 //   delay : dans combien de secondes · seconds : coupé au bout de ce temps · rate : 1 = hauteur normale
+//   renvoie { stop() } pour le couper plus tôt (un morceau de musique)
 // const s = sfx.loop('hum', position); s.pos.copy(…); s.stop();     un son qui dure, et qui suit sa position
 //
 // Le navigateur n'autorise le son qu'après un premier clic : c'est géré automatiquement.
@@ -136,7 +137,7 @@ class Sfx {
   }
 
   play(name, pos = null, { strength = 1, kind = null, rate = 1, delay = 0, seconds = 0 } = {}) {
-    if (!this.on) return;
+    if (!this.on) return null;
     if (name === 'impact') name = SOUNDS[`impact_${kind}`] ? `impact_${kind}` : 'impact_plaster';
     const { vol, vary, wet } = SOUNDS[name], { ctx } = this, t = ctx.currentTime + delay;
     const source = new AudioBufferSourceNode(ctx, { buffer: this.buffer(name), playbackRate: rate * (1 + (Math.random() * 2 - 1) * vary) });
@@ -146,12 +147,14 @@ class Sfx {
     out.input(node);
     this.place(out, pos, vol * (0.25 + 0.75 * Math.min(1.3, strength)), wet);
     source.start(t);
-    if (seconds) { // il s'arrête avant la fin
-      out.gain.gain.setTargetAtTime(0, t + seconds, 0.12);
-      out.send.gain.setTargetAtTime(0, t + seconds, 0.12);
-      source.stop(t + seconds + 0.8);
-    }
+    const end = (when) => { // il s'arrête avant la fin, en fondu
+      out.gain.gain.setTargetAtTime(0, when, 0.12);
+      out.send.gain.setTargetAtTime(0, when, 0.12);
+      source.stop(when + 0.8);
+    };
+    if (seconds) end(t + seconds);
     source.onended = () => { out.gain.disconnect(); out.pan.disconnect(); out.send.disconnect(); };
+    return { stop: () => end(ctx.currentTime) };
   }
 
   // Son continu. doppler : plus aigu quand il s'approche, plus grave quand il s'éloigne (avion)

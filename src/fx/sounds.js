@@ -6,6 +6,7 @@
 // Dans une recette, chaque ligne ajoute un morceau de son : (moment, durée, force, réglages).
 
 import { Track, hump, hold, rand, pick, reseed } from './synth.js';
+import { tiktok, BEAT, BEATS } from './tiktok.js';
 
 const son = (vol, seconds, make, { n = 1, vary = 0.04, wet = 1, loop = false } = {}) => ({ vol, seconds, make, n, vary, wet, loop });
 const menu = (vol, seconds, make, options) => son(vol, seconds, make, { wet: 0, vary: 0, ...options });
@@ -242,6 +243,17 @@ export const SOUNDS = {
   voiceA: syllable([[760, 1450, 2590], [650, 1000, 2700]]),
   voiceE: syllable([[420, 2350, 3100], [310, 2650, 3380], [560, 1950, 2800]]),
   voiceO: syllable([[480, 900, 2700], [320, 780, 2700], [430, 1560, 2700]]),
+  // Victor : ses baskets, ses sauts (sur le tabouret, puis par terre)
+  sneaker: son(0.36, 0.11, (s) => s.noise(0, 0.03, 1, { f: 1100, to: 380, attack: 0.001 }).tone(0, 0.04, 0.5, { f: 120, to: 70 }).noise(0.02, 0.03, 0.12, { type: 'band', f: 2600, q: 3 }), { n: 4, vary: 0.1 }),
+  land: son(0.95, 0.4, (s) => cloth(thud(s, 0, 1, 88), 0.01, 0.4).noise(0.05, 0.12, 0.25, { type: 'band', f: 900, to: 500, shape: hump(0.6) }), { n: 2, vary: 0.06 }),
+  landStool: son(0.95, 0.6, (s) => { thud(s, 0, 0.7, 105).strike(0, 'wood', 0.9, { size: 1.3 }); for (const [at, k] of [[0.06, 0.5], [0.13, 0.35], [0.24, 0.2]]) s.strike(at, 'metal', 0.3 * k, { size: 0.5 }).strike(at, 'tile', 0.4 * k, { size: 0.8 }); return s; }),
+  // Le vantail de la fenêtre roule dans son rail et cogne au bout
+  slide: son(0.6, 1.5, (s) => s.noise(0, 1.15, 0.8, { type: 'band', f: 520, to: 300, q: 1.2, beat: [27, 0.5], shape: hump(0.45) }).noise(0, 1.1, 0.3, { type: 'high', f: 2600, rate: 500, shape: hump(0.45) })
+    .scatter(0.05, 0.9, 9, (at, k) => s.strike(at, 'metal', 0.1 * (1 - k), { size: 0.7 })).strike(1.16, 'metal', 0.5, { size: 1.1 }).strike(1.17, 'glass', 0.25, { size: 1.6 })),
+  // Son téléphone : posé sur le rebord ; le compte à rebours ; le morceau
+  phoneSet: son(0.6, 0.2, (s) => s.strike(0, 'laminate', 0.7, { size: 0.5 }).strike(0.02, 'glass', 0.45, { size: 0.9 }).strike(0.09, 'laminate', 0.2, { size: 0.4 })),
+  beep: son(0.2, 0.2, (s) => s.tone(0, 0.13, 1, { f: 1180, warm: 0.2, shape: hold(0.04, 0.2) }), { wet: 0.7, vary: 0 }),
+  tiktok: son(0.95, BEATS * BEAT, tiktok, { wet: 0.5, vary: 0 }),
 
   // ---------------- Menus et manches ----------------
   // Le fil sous la souris se tend, un petit arc saute, un relais claque

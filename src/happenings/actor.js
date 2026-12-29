@@ -44,8 +44,10 @@ const ghost = new THREE.ShaderMaterial({
 });
 
 export class Actor {
-  constructor(file) {
+  // props : objets de la scène { nom: objet 3D }, préparés et affichés avec lui
+  constructor(file, props = {}) {
     this.file = file;
+    this.props = props;
     this.group = new THREE.Group();
     this.group.visible = false;
     this.ready = false;
@@ -82,7 +84,7 @@ export class Actor {
       o.parent.add(copy);
     }
     this.tape = model.getObjectByName('Ruban');
-    this.bones = Object.fromEntries(['spine', 'chest', 'neck', 'head', 'foot_L', 'foot_R', 'hand_L', 'hand_R'].map((n) => [n, model.getObjectByName(n)]));
+    this.bones = Object.fromEntries(['hips', 'spine', 'chest', 'neck', 'head', 'foot_L', 'foot_R', 'hand_L', 'hand_R'].map((n) => [n, model.getObjectByName(n)]));
     model.updateMatrixWorld(true);
     // Orientation des os au repos : la tête regarde alors droit devant
     this.rest = Object.fromEntries(['chest', 'head'].map((n) => [n, this.bones[n].getWorldQuaternion(new THREE.Quaternion()).invert()]));
@@ -90,7 +92,7 @@ export class Actor {
     this.mixer = new THREE.AnimationMixer(model);
     this.actions = Object.fromEntries(animations.map((clip) => [clip.name, this.mixer.clipAction(clip)]));
     this.duration = Object.fromEntries(animations.map((clip) => [clip.name, clip.duration]));
-    this.group.add(model);
+    this.group.add(model, ...Object.values(this.props));
     await sendToGPU(this.group, { scene, renderer, camera });
     scene.add(this.group);
     this.ready = true;
@@ -107,13 +109,14 @@ export class Actor {
     for (const name of FACE) this.face[name] = this.shape[name] = 0;
   }
 
-  // Joue un mouvement à partir de l'instant `at` ; il prend la suite du précédent en `fade` secondes
+  // À appeler à chaque image : il en est à l'instant `at` du mouvement `name`, qui prend la suite du précédent en `fade`
+  // secondes. Le mouvement suit donc l'horloge de la scène, même quand l'image saccade.
   play(name, { at = 0, loop = false, fade = 0.2 } = {}) {
+    this.at = at;
     if (!this.ready || this.playing === name) return;
     const next = this.actions[name], before = this.actions[this.playing];
     next.reset().setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, Infinity).play();
     next.clampWhenFinished = true;
-    next.time = Math.min(at, this.duration[name] - 1e-3);
     if (before && fade > 0) next.crossFadeFrom(before, fade, false);
     else before?.stop();
     this.playing = name;
@@ -122,6 +125,7 @@ export class Actor {
   // ghost : montrer sa silhouette à travers ce qui le cache
   update(dt, { ghost: shown = false } = {}) {
     if (!this.group.visible) return;
+    if (this.playing) this.actions[this.playing].time = Math.min(this.at, this.duration[this.playing]) - dt;
     this.mixer.update(dt);
     this.group.updateMatrixWorld(true);
     this.turnHead(dt);
@@ -177,14 +181,23 @@ export class Actor {
     return out;
   }
 
-  // Pieds qui viennent de se poser : fn(position) pour chaque pas
-  steps(fn) {
+  // Milieu du corps, et hauteur de son pied le plus bas
+  middleAt(out) {
+    if (!this.group.visible) return null;
+    this.bones.hips.getWorldPosition(out);
+    return out.lerp(this.bones.head.getWorldPosition(v1), 0.5);
+  }
+
+  lowest() { return Math.min(...this.feet.map((foot) => foot.bone.getWorldPosition(v1).y - foot.low)); }
+
+  // Pieds qui viennent de se poser : fn(position) pour chaque pas. floor : hauteur du sol
+  steps(fn, floor = 0) {
     if (!this.group.visible) return;
     for (const foot of this.feet) {
       foot.bone.getWorldPosition(v1);
-      const height = v1.y - foot.low;
+      const height = v1.y - foot.low - floor;
       if (height > 0.05) foot.up = true;
-      else if (foot.up && height < 0.022) { foot.up = false; fn(v1.clone().setY(0.05)); }
+      else if (foot.up && height < 0.022) { foot.up = false; fn(v1.clone().setY(floor + 0.05)); }
     }
   }
 }

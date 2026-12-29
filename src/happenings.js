@@ -2,6 +2,7 @@
 //
 // Seulement dans les salles qui ont des portes (arena.openings) : pour l'instant, la vraie salle.
 //   roux    Mme Roux entrouvre la porte et fait la leçon, jusqu'à ce qu'on lui scotche la bouche
+//   victor  Victor traverse la salle, passe par la fenêtre et fait un TikTok sur le toit
 //
 // L'hôte (ou l'entraînement) choisit le moment et la scène, et prévient les autres. Chacun la déroule ensuite de son
 // côté, à partir de cet instant. Messages { t: 'happening', ev, … } :
@@ -16,9 +17,10 @@ import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { Actor } from './happenings/actor.js';
 import { RouxScene } from './happenings/roux.js';
+import { VictorScene } from './happenings/victor.js';
 
 const H = CONFIG.happenings;
-const SCENES = { roux: RouxScene };
+const SCENES = { roux: RouxScene, victor: VictorScene };
 const { clamp, radToDeg, randFloat } = THREE.MathUtils;
 const TURN = { time: 0.26, max: 5.5 }; // la tête se tourne : durée (s) et vitesse maximale (rad/s)
 const NARROW = 32;                     // angle de vue le plus serré, en degrés
@@ -47,7 +49,7 @@ export class Happenings {
   // ctx : { scene, renderer, camera, player, remotes, colliders, net, ui, arena, match, abilities, positionOf, isAuthority }
   constructor(ctx) {
     Object.assign(this, ctx);
-    this.actors = Object.fromEntries(Object.entries(SCENES).map(([kind, Scene]) => [kind, new Actor(Scene.file)]));
+    this.actors = Object.fromEntries(Object.entries(SCENES).map(([kind, Scene]) => [kind, new Actor(Scene.file, Scene.props?.())]));
     this.current = null;            // scène en cours
     this.last = null;               // la précédente : jamais deux fois la même de suite, si on a le choix
     this.wait = null;               // secondes de jeu avant la prochaine (hôte)
@@ -115,7 +117,7 @@ export class Happenings {
       const x = focus.x - eye.x, y = focus.y - eye.y, z = focus.z - eye.z, flat = Math.hypot(x, z);
       player.yaw += follow(shortest(Math.atan2(-x, -z) - player.yaw), this.yaw, dt);
       player.pitch += follow(Math.atan2(y, flat) - player.pitch, this.pitch, dt);
-      fov = clamp(radToDeg(2 * Math.atan(frame / 2 / Math.max(0.3, flat))), NARROW, this.fov);
+      fov = clamp(radToDeg(2 * Math.atan(frame / 2 / Math.max(0.3, flat))), this.current.narrow ?? NARROW, this.fov);
     } else this.yaw.v = this.pitch.v = 0;
     if (Math.abs(camera.fov - fov) < 0.02) { if (camera.fov === fov) return; camera.fov = fov; }
     else camera.fov += (fov - camera.fov) * (1 - Math.exp(-(this.watching ? 2.6 : 6) * dt));
@@ -127,12 +129,12 @@ export class Happenings {
     if (this.watching && !this.player.alive) this.camera.lookAt(this.current.focus);
   }
 
-  // Un mur ou un meuble cache-t-il ce point au joueur ?
-  hides(point) {
+  // Un mur ou un meuble cache-t-il ce point au joueur ? through(obstacle, où) : dit si on voit à travers
+  hides(point, through = () => false) {
     const eye = this.camera.position, far = eye.distanceTo(point) - 0.6;
     ray.origin.copy(eye);
     ray.direction.copy(point).sub(eye).normalize();
-    return this.colliders.some((box) => !box.containsPoint(point) && ray.intersectBox(box, hit) && hit.distanceTo(eye) < far);
+    return this.colliders.some((box) => !box.containsPoint(point) && ray.intersectBox(box, hit) && hit.distanceTo(eye) < far && !through(box, hit));
   }
 
   // ---------- Messages ----------
