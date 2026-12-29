@@ -383,6 +383,19 @@ kbd.mouse.left::after { content: ''; position: absolute; left: 1px; top: 1px; wi
 #task.urgent { animation: task-blink 0.8s ease-in-out infinite; }
 @keyframes task-blink { 50% { color: #fff; } }
 
+/* Happenings : le sous-titre, et la consigne dessous. Ni viseur, ni arme, ni capacités : c'est la trêve */
+#talk {
+  position: absolute; left: 50%; bottom: 2rem; transform: translateX(-50%); display: none; width: 52rem; padding: 0.8rem 5rem 0.9rem; text-align: center;
+  background: linear-gradient(90deg, transparent, rgba(12, 9, 7, 0.78) 14% 86%, transparent);
+}
+#talk.show { display: block; }
+#talk b { font-weight: 400; font-size: 1rem; color: var(--warm); }
+#talk p { min-height: 1.95rem; font-size: 1.5rem; line-height: 1.3; text-wrap: balance; }
+#talk small { display: block; min-height: 1.45rem; margin-top: 0.35rem; font-size: 1.05rem; color: var(--soft); }
+#talk small.now { color: var(--ink); }
+#crosshair, #weapon, #abilities { transition: opacity 0.25s; }
+#hud:has(#talk.show) :is(#crosshair, #weapon, #abilities) { opacity: 0; }
+
 /* Affichage 3D coupé par le navigateur (mémoire graphique pleine) */
 #gl-lost {
   position: fixed; left: 50%; top: 40%; transform: translateX(-50%); z-index: 1000; display: none;

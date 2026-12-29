@@ -406,6 +406,34 @@ class PointRig extends Rig {
   }
 }
 
+// ---------- Ruban de scotch tendu entre les deux mains, pour la bouche de Mme Roux (happenings/roux.js) ----------
+const TAPE = { width: 0.15, height: 0.048, stick: 0.28 }; // stick : durée du geste jusqu'à la bouche (s)
+const PINCH = new THREE.Vector3(0.05, 0.034, -0.099);    // où se touchent le pouce et l'index, dans la main
+class TapeRig extends Rig {
+  build() {
+    const shape = new THREE.PlaneGeometry(TAPE.width, TAPE.height, 16, 2), at = shape.attributes.position;
+    for (let i = 0; i < at.count; i++) at.setZ(i, 0.0014 * Math.sin(at.getX(i) * 190 + at.getY(i) * 40)); // un peu froissé
+    shape.computeVertexNormals();
+    this.strip = new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ color: 0x9b9ca2, roughness: 0.34, metalness: 0.2, side: THREE.DoubleSide }));
+    this.group.add(this.strip);
+    return true;
+  }
+
+  update(dt, { tape }) {
+    const { left, right } = this.view, t = this.view.time, since = tape?.since ?? 0;
+    const go = smooth(clamp01(since / TAPE.stick)), back = smooth(clamp01((since - TAPE.stick - 0.05) / 0.4));
+    const W = place([0.004 * Math.sin(t * 1.3), -0.112 + 0.088 * go - 0.33 * back + 0.004 * Math.sin(t * 1.9), -0.42 - 0.13 * go + 0.12 * back], [-14 + 16 * go, 0, 3 * Math.sin(t * 0.9)]);
+    this.put(this.group, W);
+    this.strip.visible = since < TAPE.stick; // ensuite, il est sur la bouche
+    const H = hand([0, 0, 0], [-0.42, 0.42, -0.8], [-0.62, -0.72, -0.05]), end = new THREE.Vector3(TAPE.width / 2 - 0.006, 0, 0);
+    H.setPosition(end.sub(PINCH.clone().transformDirection(H).multiplyScalar(PINCH.length())));
+    this.put(right.root, tmpM.copy(W).multiply(H));
+    this.put(left.root, tmpM.copy(W).multiply(mirror(H)));
+    const grip = 1 - Math.exp(-(tape?.since == null ? 30 : 16) * dt);
+    for (const h of [left, right]) h.toward(since > TAPE.stick - 0.05 ? 'open' : 'pinch', grip);
+  }
+}
+
 // ---------- Main gauche qui lance (bouteille de Julien, écharpe de Victor), par-dessus ce que fait l'arme ----------
 export const TOWING = mirror(hand([0.2, -0.17, -0.45], [-0.25, 0.22, -1], [-1, -0.35, 0])); // elle tient l'écharpe
 export class LeftThrow {
@@ -435,4 +463,4 @@ export class LeftThrow {
   put(o, m) { m.decompose(o.position, o.quaternion, o.scale); o.visible = true; }
 }
 
-export const RIGS = { slingshot: SlingshotRig, blowgun: BlowgunRig, boomerang: BoomerangRig, capacitor: CapacitorRig, coax: CoaxRig, sign: SignRig, point: PointRig };
+export const RIGS = { slingshot: SlingshotRig, blowgun: BlowgunRig, boomerang: BoomerangRig, capacitor: CapacitorRig, coax: CoaxRig, sign: SignRig, point: PointRig, tape: TapeRig };

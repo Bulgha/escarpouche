@@ -4,6 +4,7 @@
 //   à partir des modèles d'origine (squelette + animations Repos, Marche, Tir, Lancer).
 // - Julien, Mael, Victor et Gilles n'ont pas (encore) de modèle : forme simple avec leur visage.
 // - Vraie salle de TP (salle_tp.glb) : chargée seulement quand on y va (voir realRoom.js).
+// - Personnages des happenings (roux…) : chargés juste après la vraie salle (voir happenings/actor.js).
 // - Objets des attaques (mains, armes, capacites, generateur) : voir fx/props.js.
 
 import * as THREE from 'three';
@@ -70,6 +71,35 @@ export function loadRoomModel(file, reflectionsFile, onLoad, attempt = 1) {
     console.info(`Salle chargée : ${file}`);
     onLoad(gltf, reflections);
   }, () => console.warn(`${file} n'a pas pu être chargé : la salle reste en version simple.`));
+}
+
+// Charge le personnage d'un happening (compressé, lui aussi) : { scene, animations }
+export async function loadActorModel(file, attempt = 1) {
+  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(BASE + file);
+  if (!hasAllTextures(gltf) && attempt < 5) {
+    await new Promise((done) => { whenVisible(1500 * attempt, done); });
+    return loadActorModel(file, attempt + 1);
+  }
+  console.info(`Personnage chargé : ${file}`);
+  return gltf;
+}
+
+// Envoie d'avance les images et les programmes à la carte graphique : un modèle apparaît sans figer le jeu.
+// Au bout de 4 s, on l'affiche quoi qu'il arrive (onglet caché, carte graphique occupée…).
+export async function sendToGPU(model, { scene, renderer, camera }) {
+  const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
+  const send = async () => {
+    const images = new Set();
+    model.traverse((o) => {
+      for (const v of Object.values(o.material ?? {})) if (v?.isTexture) images.add(v);
+    });
+    for (const image of images) {
+      renderer.initTexture(image);
+      await wait(16); // une image à la fois
+    }
+    await renderer.compileAsync(model, camera, scene);
+  };
+  await Promise.race([send().catch(() => {}), wait(4000)]);
 }
 
 // Vrai si chaque matériau qui doit avoir une image (texture) l'a bien reçue

@@ -32,7 +32,7 @@ export class Viewmodel {
     this.body.add(this.right.root, this.left.root);
     this.rigs = Object.fromEntries(Object.entries(RIGS).map(([k, Rig]) => [k, new Rig(this)]));
     this.weapon = 'slingshot';
-    this.shown = 'slingshot';  // ce qu'on voit : l'arme, la pancarte (sign) ou l'index tendu (point)
+    this.shown = 'slingshot';  // ce qu'on voit : l'arme, la pancarte (sign), l'index tendu (point) ou le ruban de scotch (tape)
     this.leftThrow = new LeftThrow(this);
     this.time = 0;
     this.up = 0;               // 0 : arme baissée, 1 : en main
@@ -88,10 +88,11 @@ export class Viewmodel {
   // state : { speed, charge, itemOut, visible, shake, down, fallSpeed }
   //   itemOut : l'arme a quitté la main · shake : elle tremble (Tremblement) · down : clic maintenu
   //   sign : pancarte levée (Mael) · point : il désigne quelqu'un (Hugues)
+  //   tape : { since } il tient un ruban de scotch ; since : secondes depuis qu'il le colle, ou null (Mme Roux)
   //   holding, tug : la main gauche tient l'écharpe, et tire dessus (Victor)
   update(dt, state = {}) {
-    const { speed = 0, visible = true, shake = false, fallSpeed = 0, sign = false, point = false } = state;
-    const shown = sign ? 'sign' : point ? 'point' : this.weapon, rig = this.rigs[shown];
+    const { speed = 0, visible = true, shake = false, fallSpeed = 0, sign = false, point = false, tape = null } = state;
+    const shown = tape ? 'tape' : sign ? 'sign' : point ? 'point' : this.weapon, rig = this.rigs[shown];
     if (shown !== this.shown) { // ce qu'on tenait disparaît, le reste monte dans l'image
       this.rigs[this.shown].show(false);
       this.shown = shown;

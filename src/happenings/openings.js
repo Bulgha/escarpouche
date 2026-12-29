@@ -19,6 +19,8 @@ export class Openings {
     this.amount = { ...REST };
   }
 
+  get ready() { return !!this.parts.door; }
+
   // Le modèle de la salle vient d'arriver
   bind(model) {
     for (const [name, node] of Object.entries(PIECES)) {

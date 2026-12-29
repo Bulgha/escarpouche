@@ -15,7 +15,7 @@
 
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
-import { loadRoomModel } from './models.js';
+import { loadRoomModel, sendToGPU } from './models.js';
 import { setRealReflections } from './fx/environment.js';
 import { prepareSurfaces } from './fx/surfaces.js';
 import { FX_LAYER } from './fx/sprites.js';
@@ -143,24 +143,6 @@ function prepare(model, reflections, group) {
     }
     bakedLight(o.material, uniforms, outside);
   });
-}
-
-// Envoie d'avance les images et les programmes à la carte graphique : la salle apparaît sans figer le jeu.
-// Au bout de 4 s, on l'affiche quoi qu'il arrive (onglet caché, carte graphique occupée…).
-async function sendToGPU(model, { scene, renderer, camera }) {
-  const wait = (ms) => new Promise((done) => { setTimeout(done, ms); });
-  const send = async () => {
-    const images = new Set();
-    model.traverse((o) => {
-      for (const v of Object.values(o.material ?? {})) if (v?.isTexture) images.add(v);
-    });
-    for (const image of images) {
-      renderer.initTexture(image);
-      await wait(16); // une image à la fois
-    }
-    await renderer.compileAsync(model, camera, scene);
-  };
-  await Promise.race([send().catch(() => {}), wait(4000)]);
 }
 
 // Lumière calculée d'avance (dans Blender) : une image pour les grandes surfaces (rangée dans aoMap),

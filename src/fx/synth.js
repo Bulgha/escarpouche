@@ -94,6 +94,22 @@ export class Track {
     });
   }
 
+  // Voyelle : la voix (une note riche, qui tremble un peu) résonne dans la bouche à trois hauteurs (mouth, en Hz)
+  vowel(at, dur, vol, { f = 215, to = f, mouth = [760, 1450, 2590], shape = hold(0.15, 0.4) } = {}) {
+    const many = Math.floor(4500 / Math.max(f, to)), gains = new Float32Array(many + 1);
+    let phase = 0, note = f;
+    return this.add(at, dur, (i, t) => {
+      if (i % 64 === 0) {
+        note = slide(f, to, t / dur) * (1 + 0.012 * Math.sin(TAU * 5.6 * t));
+        for (let h = 1; h <= many; h++) gains[h] = mouth.reduce((sum, m, k) => sum + [1, 0.6, 0.3][k] / (1 + ((note * h - m) / [90, 130, 220][k]) ** 2), 0.02) / h ** 0.6;
+      }
+      phase += (TAU * note) / RATE;
+      let y = 0;
+      for (let h = 1; h <= many; h++) y += gains[h] * Math.sin(h * phase);
+      return vol * shape(t / dur) * y;
+    });
+  }
+
   // Onde de pression très brève : détonation, claquement de fouet
   pulse(at, width, vol) {
     return this.add(at, width * 3, (i, t) => { const k = t / width; return k < 1 ? vol * (1 - 2 * k) : -vol * Math.exp((1 - k) * 4); });

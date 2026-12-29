@@ -46,10 +46,13 @@ export class Match {
     this.wins = { A: 0, B: 0 }; // manches gagnées par chaque équipe
     this.solo = false;        // mode entraînement (le 2e joueur est le mannequin)
     this.onPlay = null;       // appelé au début de chaque manche (capture de la souris)
+    this.onReset = null;      // appelé à chaque remise à zéro (un happening en cours s'arrête)
+    this.truce = false;
   }
 
   get myId() { return this.net.myId; }
-  get canAct() { return this.phase === 'play'; }
+  // truce : un happening occupe tout le monde (voir happenings.js), ni tir, ni capacité, ni dégâts
+  get canAct() { return this.phase === 'play' && !this.truce; }
   get timeLeft() { return Math.max(0, this.deadline - performance.now() / 1000); }
   get myTeam() { return teamOf(this.myId); }
   get otherTeam() { return this.myTeam === 'B' ? 'A' : 'B'; }
@@ -311,6 +314,7 @@ export class Match {
 
   // Remise à zéro entre deux manches : vie, position, projectiles, capacités, objets posés
   resetRound() {
+    this.onReset?.();
     this.combat.reset();
     this.abilities?.reset();
     effects.clear(); // ni fumée, ni éclats, ni marques de la manche d'avant

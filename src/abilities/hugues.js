@@ -144,7 +144,11 @@ export class HuguesAbilities {
 
   drive(s, clicks, dt) {
     const { ctx } = this;
-    if (!ctx.canAct()) return;
+    if (!ctx.canAct()) { // trêve (happening) : la séance est en pause
+      s.deadline += dt;
+      s.tiedAt += dt;
+      return;
+    }
     const id = s.target;
     if (s.state === 'collect') {
       // Il passe sur une pince : elle est ramassée

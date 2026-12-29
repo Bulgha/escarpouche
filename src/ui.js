@@ -434,6 +434,25 @@ export class UI {
     el.classList.toggle('urgent', !!text && urgent);
   }
 
+  // Happening : { who, text, hint }, ou null pour tout cacher. *Clic* dans la consigne : dessiné comme une touche
+  setTalk(state) {
+    const key = state ? `${state.who}|${state.text}|${state.hint}` : '';
+    if (key === this._talk) return;
+    this._talk = key;
+    $('talk').classList.toggle('show', !!state);
+    if (!state) return;
+    $('talk-who').textContent = state.who;
+    $('talk-text').textContent = state.text;
+    const hint = $('talk-hint'), parts = state.hint.split('*');
+    hint.replaceChildren(...parts.map((part, i) => {
+      if (i % 2 === 0) return part;
+      const el = document.createElement('kbd');
+      el.textContent = part;
+      return el;
+    }));
+    hint.classList.toggle('now', parts.length > 1);
+  }
+
   // Ligoté à une chaise : le signal monte à chaque clic et redescend tout seul.
   // state : { progress: 0..1, left: secondes avant d'être libéré de toute façon }, ou null pour la cacher
   setUntie(state) {

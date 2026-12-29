@@ -13,6 +13,7 @@ import { settings } from './settings.js';
 import { Combat } from './combat.js';
 import { Match } from './match.js';
 import { Abilities } from './abilities.js';
+import { Happenings } from './happenings.js';
 import { Viewmodel } from './viewmodel.js';
 import { preloadModels } from './models.js';
 import { effects } from './effects.js';
@@ -175,6 +176,7 @@ net.onMessage = (msg) => {
   }
   if (MATCH_MESSAGES.includes(msg.t)) return match.handleMessage(msg);
   if (msg.t === 'ability') return abilities.handleMessage(msg);
+  if (msg.t === 'happening') return happenings.handleMessage(msg);
   combat.handleMessage(msg); // fire, hit, kill
 };
 
@@ -255,7 +257,9 @@ function startSolo(roomKey = 'arena') {
 function updateDummy(dt) {
   // Le mannequin fait des allers-retours de l'autre côté de la salle
   if (!dummy || !dummy.alive) { dummyShift.set(0, 0, 0); return; }
-  if (!abilities.isStopped('p1')) dummyTime += dt; // figé (Tiers temps) ou endormi (GHB) : il s'arrête
+  // Figé (Tiers temps) ou endormi (GHB) : il s'arrête. Pendant un happening, il va attendre au bout de la salle
+  const waits = happenings.current && Math.sin(dummyTime * 0.8) > 0.8;
+  if (!waits && !abilities.isStopped('p1')) dummyTime += dt;
   const path = new THREE.Vector3(Math.sin(dummyTime * 0.8) * room.dummy.swing, 0, room.dummy.z);
   // Attrapé par l'écharpe de Victor : il file vers lui, puis revient tranquillement sur son trajet
   const pull = abilities.victor.pullOf('p1');
@@ -336,6 +340,13 @@ combat.hitKids = (owner, test) => abilities.gaspouille.hitKids(owner, test); // 
 // Tremblement de Gilles : les tirs partent de travers (écart maximal, en radians)
 combat.aimSpread = () => (abilities.shaking ? THREE.MathUtils.degToRad(CONFIG.characters.gilles.tremor.spread) : 0);
 
+// ---------- Happenings (vraie salle) : quelqu'un débarque, tout le monde le regarde ----------
+const happenings = new Happenings({
+  scene, renderer, camera, player, remotes, colliders: arena.colliders, net, ui, arena, match, abilities, input, isAuthority,
+  positionOf: (id) => combat.positionOf(id),
+});
+match.onReset = () => happenings.stop();
+
 // ---------- 2c2, 3c3 : un joueur éliminé regarde un coéquipier (caméra derrière lui) ----------
 let watching = null; // coéquipier regardé (son nom est affiché sous « ÉLIMINÉ »)
 function spectate() {
@@ -378,8 +389,10 @@ function loop() {
   if ((controls === input || controls === LOOK_ONLY) && abilities.drunk) controls = drunken(controls);
   player.speedFactor = abilities.speedFactor(); // très lent avec la pancarte levée
   abilities.applyPull(dt);                      // attrapé par l'écharpe de Victor : on file vers lui
-  player.update(dt, controls);
+  happenings.update(dt);                        // la scène en cours avance, et nous tourne la tête
+  player.update(dt, happenings.controls(controls));
   spectate();
+  happenings.look();
   sendState(dt);
   updateDummy(dt);
   for (const r of remotes.values()) r.update(dt);
@@ -387,13 +400,16 @@ function loop() {
   match.tick();
   combat.update(dt, input);
   abilities.update(dt, input);
+  happenings.act(abilities.clicks);
   effects.update(dt);
   sfx.update(dt);
   viewmodel.update(dt, {
     speed: Math.hypot(player.velocity.x, player.velocity.z) * (player.onGround ? 1 : 0.2),
     charge: combat.charge,
     itemOut: combat.itemOut, // boomerang en vol, condensateur lancé, bout du câble parti
-    visible: player.alive && match.phase !== 'pick' && (abilities.signUp || abilities.pointing || !abilities.handsBusy()), // arme rangée : pipi, ligoté…
+    // arme rangée : pipi, ligoté… ou happening : les mains ne servent alors qu'à tendre le ruban de scotch
+    visible: player.alive && match.phase !== 'pick' && (happenings.watching ? !!happenings.tape : abilities.signUp || abilities.pointing || !abilities.handsBusy()),
+    tape: happenings.tape,
     sign: abilities.signUp,   // Mael tient sa pancarte à deux mains
     point: abilities.pointing, // Hugues désigne un élève du doigt
     ...abilities.victor.grip(), // écharpe de Victor dans la main gauche
@@ -435,4 +451,4 @@ function loop() {
 loop();
 
 // Accès depuis la console du navigateur pour déboguer
-window.game = { renderer, scene, player, arena, room, net, remotes, combat, input, match, camera, abilities, viewmodel, effects, sfx, ui, teams, rehearsal };
+window.game = { renderer, scene, player, arena, room, net, remotes, combat, input, match, camera, abilities, viewmodel, effects, sfx, ui, teams, rehearsal, happenings };

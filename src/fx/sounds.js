@@ -211,6 +211,38 @@ export const SOUNDS = {
   tremor: son(1.8, 5, (s) => rumble(thud(s, 0, 1.6, 74).noise(0, 0.3, 1, { f: 300, to: 80 }), 5, 1, 260), { vary: 0.02 }),
   selfTremor: son(0.8, 5, (s) => rumble(s, 5, 0.6, 150), { vary: 0.02 }),
 
+  // ---------------- Happenings ----------------
+  // On frappe à la porte : une phalange sur du bois creux
+  knock: son(1.15, 0.4, (s) => s.strike(0, 'wood', 1, { size: 1.35, soft: 0.2 }).tone(0, 0.11, 0.55, { f: 168, to: 112, attack: 0.001 }).noise(0, 0.05, 0.3, { f: 520, to: 200 }), { n: 3, vary: 0.05 }),
+  // La porte claque : le battant, le mur qui sonne, la serrure
+  doorSlam: son(1.5, 1.3, (s) => {
+    s.noise(0, 0.16, 0.35, { type: 'band', f: 340, to: 900, q: 0.8, shape: hump(1.6) });
+    s.tone(0.02, 0.32, 1, { f: 92, to: 44, attack: 0.002 }).noise(0.02, 0.2, 0.9, { f: 900, to: 160, attack: 0.001 }).strike(0.02, 'wood', 0.8, { size: 2.1 }).strike(0.035, 'plaster', 0.5, { size: 1.6 });
+    return latch(s, 0.05, 0.5).scatter(0.08, 0.4, 7, (at, k) => s.strike(at, 'metal', 0.05 * (1 - k), { size: 0.5 }), 1.5);
+  }),
+  // La poignée, puis les gonds
+  doorOpen: son(0.62, 1, (s) => latch(latch(s, 0, 0.8), 0.09, 0.5).noise(0.12, 0.5, 0.35, { type: 'band', f: 240, to: 380, q: 1, shape: hump(0.8) })
+    .tone(0.2, 0.55, 0.2, { f: 560, to: 830, warm: 1.4, trill: [38, 0.03, 0.85], shape: hump(0.8) }).noise(0.2, 0.55, 0.5, { type: 'band', f: 1300, to: 1900, q: 7, rate: 95, shape: hump(0.8) })),
+  doorClose: son(0.95, 0.7, (s) => latch(s.tone(0, 0.18, 0.8, { f: 105, to: 60, attack: 0.002 }).noise(0, 0.11, 0.6, { f: 620, to: 180 }).strike(0, 'wood', 0.45, { size: 1.8 }), 0.03, 0.6), { n: 2 }),
+  // Talon de Mme Roux sur le carrelage
+  heel: son(0.42, 0.14, (s) => s.strike(0, 'tile', 0.8, { size: 0.75, soft: 0.05 }).strike(0.001, 'wood', 0.4, { size: 0.5 }).tone(0, 0.03, 0.4, { f: 170, to: 100 }).noise(0.045, 0.03, 0.12, { type: 'band', f: 1400 }), { n: 4, vary: 0.08 }),
+  // Le scotch : on le déroule (il crisse et saute), on le coupe, puis on le plaque
+  tapePull: son(0.5, 0.42, (s) => s.noise(0, 0.32, 1, { type: 'high', f: 1900, to: 3100, rate: 2600, beat: [61, 0.65], shape: hold(0.06, 0.05) }).noise(0, 0.32, 0.45, { type: 'band', f: 900, to: 1500, q: 1.4, rate: 900, shape: hold(0.06, 0.05) }).noise(0.33, 0.03, 0.9, { type: 'high', f: 2600, attack: 0.0004 }), { wet: 0.4, n: 2 }),
+  tapeStick: son(0.8, 0.28, (s) => cloth(thud(s, 0, 0.8, 170), 0, 0.6).noise(0.05, 0.16, 0.35, { type: 'band', f: 2300, to: 1500, q: 0.8, rate: 2600, shape: hump(0.6) })),
+  // « Mmmh ! Mmh mmh ! » : bouche fermée, il ne reste que le nez
+  mumble: son(0.75, 1.5, (s) => {
+    let at = 0.02;
+    for (const [dur, f, to] of pick([[[0.34, 235, 330], [0.14, 260, 240], [0.4, 300, 205]], [[0.13, 250, 270], [0.13, 285, 270], [0.52, 340, 210]], [[0.5, 215, 350], [0.16, 300, 250], [0.2, 270, 215]]])) {
+      s.vowel(at, dur, 1, { f, to, mouth: [270, 1050, 2200], shape: hold(0.12, 0.25) });
+      at += dur + rand(0.04, 0.09);
+    }
+    return s.filter('low', 620, 0.8);
+  }, { n: 3, vary: 0.03 }),
+  // Syllabes : la voix de Mme Roux quand le navigateur n'a pas de voix française (happenings/speech.js)
+  voiceA: syllable([[760, 1450, 2590], [650, 1000, 2700]]),
+  voiceE: syllable([[420, 2350, 3100], [310, 2650, 3380], [560, 1950, 2800]]),
+  voiceO: syllable([[480, 900, 2700], [320, 780, 2700], [430, 1560, 2700]]),
+
   // ---------------- Menus et manches ----------------
   // Le fil sous la souris se tend, un petit arc saute, un relais claque
   wire: menu(0.099, 0.15, (s) => s.noise(0, 0.02, 0.8, { type: 'band', f: 5200, q: 3, attack: 0.001 }).tone(0, 0.13, 0.8, { f: 100, warm: 0.8, attack: 0.02 })),
@@ -232,6 +264,20 @@ export const SOUNDS = {
 function breaker(s, at, vol) {
   for (const [d, k] of [[0, 0.7], [0.009, 1]]) s.ring(at + d, [[640, 0.5, 0.03], [1150, 0.7, 0.022], [2300, 0.9, 0.016], [3900, 0.6, 0.011]], 0.5 * vol * k).noise(at + d, 0.007, 0.8 * vol * k, { type: 'band', f: 2600, attack: 0.0004 });
   return s;
+}
+
+// Le pêne d'une serrure : deux petits chocs de métal
+function latch(s, at, vol) {
+  return s.strike(at, 'steel', 0.35 * vol, { size: 1.6, soft: 0.05 }).strike(at + 0.035, 'metal', 0.4 * vol, { size: 0.55, soft: 0.05 }).noise(at, 0.02, 0.3 * vol, { type: 'band', f: 2100, attack: 0.0006 });
+}
+
+// Une syllabe dite d'une voix pressée ; mouths : formes de bouche possibles (voir Track.vowel)
+function syllable(mouths) {
+  return son(0.5, 0.2, (s) => {
+    const f = rand(205, 265);
+    s.noise(0, rand(0.012, 0.03), rand(0.05, 0.3), { type: 'band', f: rand(1800, 5200), attack: 0.002 }); // la consonne
+    return s.vowel(0.012, rand(0.13, 0.17), 1, { f, to: f * rand(0.86, 1.08), mouth: pick(mouths), shape: hold(0.12, 0.45) });
+  }, { n: 5, vary: 0.03 });
 }
 
 // La salle qui tremble pendant `seconds` : grondement sourd par vagues, objets qui s'entrechoquent
