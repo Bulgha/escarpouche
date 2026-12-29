@@ -62,12 +62,12 @@ export const CONFIG = {
   },
 
   // Happenings : dans les salles qui ont des portes (la vraie salle), quelqu'un débarque et tout le monde le regarde.
-  // Durées en secondes de jeu, tirées au hasard entre les deux nombres
+  // Un seul par partie au plus, et la plupart des parties n'en ont pas : ça doit rester une surprise.
   happenings: {
-    first: [20, 40],       // le premier de la partie…
-    next: [45, 80],        // … puis le suivant, après la fin du précédent
+    chance: 1 / 5,         // une partie sur cinq, entraînement compris (0 : jamais, 1 : à chaque partie)
+    rounds: [2, 8],        // il arrive pendant une de ces manches, au hasard (une partie en compte au moins 10)…
+    delay: [6, 20],        // … après tant de secondes de jeu ; si elle finit avant, ce sera à la suivante
     quiet: 6,              // jamais juste après le début d'une manche
-    training: { first: [12, 12], next: [20, 35] }, // plus souvent à l'entraînement
     reach: 1.9,            // de quelle distance on peut scotcher la bouche de Mme Roux (m)
   },
 

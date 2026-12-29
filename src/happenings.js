@@ -1,11 +1,13 @@
-// Happenings : de temps en temps, quelqu'un débarque et tout le monde est obligé de le regarder.
+// Happenings : quelqu'un débarque, et tout le monde est obligé de le regarder.
 //
+// C'est rare : à peu près une partie sur cinq, et jamais deux fois dans la même (réglages : CONFIG.happenings).
 // Seulement dans les salles qui ont des portes (arena.openings) : pour l'instant, la vraie salle.
 //   roux    Mme Roux entrouvre la porte et fait la leçon, jusqu'à ce qu'on lui scotche la bouche
 //   victor  Victor traverse la salle, passe par la fenêtre et fait un TikTok sur le toit
 //
-// L'hôte (ou l'entraînement) choisit le moment et la scène, et prévient les autres. Chacun la déroule ensuite de son
-// côté, à partir de cet instant. Messages { t: 'happening', ev, … } :
+// L'hôte (ou l'entraînement) tire au sort au début de chaque partie, et prévient les autres. Chacun déroule ensuite la
+// scène de son côté, à partir du même instant. Messages { t: 'happening', ev, … } :
+//   soon   { kind }        hôte → tous : il y en aura un dans cette partie. Chacun charge son personnage
 //   start  { kind, seed }  hôte → tous : ça commence. seed : hasard partagé (même leçon pour tout le monde)
 //   tape   {}              joueur → hôte : « je lui colle le scotch »
 //   taped  { by }          hôte → tous : c'est fait
@@ -21,13 +23,12 @@ import { VictorScene } from './happenings/victor.js';
 
 const H = CONFIG.happenings;
 const SCENES = { roux: RouxScene, victor: VictorScene };
-const { clamp, radToDeg, randFloat } = THREE.MathUtils;
+const { clamp, radToDeg, randFloat, randInt } = THREE.MathUtils;
 const TURN = { time: 0.26, max: 5.5 }; // la tête se tourne : durée (s) et vitesse maximale (rad/s)
 const NARROW = 32;                     // angle de vue le plus serré, en degrés
 const TABLE = 1.1;                     // un meuble plus bas que ça (m) porte des choses qui cachent la vue
 const ray = new THREE.Ray(), hit = new THREE.Vector3(), solid = new THREE.Box3();
 const now = () => performance.now() / 1000;
-const between = ([a, b]) => randFloat(a, b);
 const shortest = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 // Hasard qui donne la même suite à partir du même nombre
@@ -52,8 +53,9 @@ export class Happenings {
     Object.assign(this, ctx);
     this.actors = Object.fromEntries(Object.entries(SCENES).map(([kind, Scene]) => [kind, new Actor(Scene.file, Scene.props?.())]));
     this.current = null;            // scène en cours
-    this.last = null;               // la précédente : jamais deux fois la même de suite, si on a le choix
-    this.wait = null;               // secondes de jeu avant la prochaine (hôte)
+    this.last = null;               // la précédente : jamais deux fois la même de suite
+    this.coming = null;             // celle de cette partie, si elle doit en avoir une
+    this.due = null;                // … et quand : { round, wait }, la manche, puis les secondes de jeu (hôte)
     this.calm = 0;                  // secondes depuis le début de la manche
     this.fov = this.camera.fov;     // angle de vue normal
     this.yaw = { v: 0 };
@@ -66,38 +68,45 @@ export class Happenings {
   // L'hôte décide. S'il a quitté la partie, chacun finit la scène de son côté
   get decides() { return this.isAuthority() || !this.net.connected; }
 
-  // Les personnages se chargent une fois la salle arrivée, l'un après l'autre
-  load() {
-    this.loading ??= (async () => {
-      for (const actor of Object.values(this.actors)) await actor.load(this).catch((e) => console.warn(`${actor.file} : ${e.message}`));
-    })();
+  // Entre deux manches, plus rien ne se passe. Au début d'une partie, l'hôte tire au sort ce qui va arriver
+  reset() {
+    this.stop();
+    if (this.match.phase !== 'pick' || this.match.round !== 1) return;
+    this.coming = this.due = null;
+    if (!this.isAuthority() || !this.arena.openings || Math.random() >= H.chance) return; // le plus souvent : rien
+    const kinds = Object.keys(SCENES).filter((kind) => kind !== this.last);
+    this.due = { round: randInt(...H.rounds), wait: randFloat(...H.delay) };
+    this.announce({ ev: 'soon', kind: kinds[randInt(0, kinds.length - 1)] });
+  }
+
+  // Un personnage ne se charge que s'il doit venir
+  load(kind) {
+    const actor = this.actors[kind];
+    actor.loading ??= actor.load(this).catch((e) => console.warn(`${actor.file} : ${e.message}`));
   }
 
   // Avant le déplacement du joueur : la scène avance, et la tête se tourne
   update(dt) {
-    if (this.arena.openings?.ready) this.load();
+    if (this.coming && this.arena.openings?.ready) this.load(this.coming); // la salle d'abord
     if (this.match.phase === 'victory') this.stop(); // le tableau de fin de partie est affiché : plus personne ne regarde
     if (this.current) {
       this.current.update(dt, now() - this.start);
       if (this.current.over) this.stop();
     } else this.plan(dt);
     this.match.truce = this.watching;
+    if (this.watching) this.due = null; // on l'a vu : pas d'autre dans cette partie (interrompu avant, il reviendra)
     this.turn(dt);
   }
 
-  // L'hôte choisit le moment
+  // L'hôte attend le moment tiré au sort
   plan(dt) {
-    if (!this.isAuthority() || !this.arena.openings?.ready || this.match.phase !== 'play') { this.calm = 0; return; }
-    const pace = this.match.solo ? H.training : H;
+    const { due, match } = this;
+    if (!due || match.phase !== 'play') { this.calm = 0; return; }
     this.calm += dt;
-    this.wait ??= between(pace.first);
-    this.wait -= dt;
-    if (this.wait > 0 || this.calm < H.quiet) return;
-    const ready = Object.keys(SCENES).filter((kind) => this.actors[kind].ready), others = ready.filter((kind) => kind !== this.last);
-    const kinds = others.length ? others : ready;
-    if (!kinds.length) return;
-    this.wait = between(pace.next);
-    this.announce({ ev: 'start', kind: this.match.solo ? kinds[0] : kinds[Math.floor(Math.random() * kinds.length)], seed: Math.floor(Math.random() * 1e9) });
+    if (match.round < due.round) return;
+    due.wait -= dt;
+    if (due.wait > 0 || this.calm < H.quiet || !this.actors[this.coming].ready) return;
+    this.announce({ ev: 'start', kind: this.coming, seed: randInt(0, 1e9) });
   }
 
   // Le joueur agit : après les capacités, qui ont déjà pris leurs clics
@@ -164,11 +173,12 @@ export class Happenings {
   }
 
   receive({ ev, kind, seed, by }) {
-    if (ev === 'start' && SCENES[kind]) {
+    if (ev === 'soon' && SCENES[kind]) this.coming = kind;
+    else if (ev === 'start' && SCENES[kind]) {
       this.stop();
       this.last = kind;
       this.start = now();
-      this.load();
+      this.load(kind);
       this.current = new SCENES[kind](this, dice(seed));
     } else if (ev === 'taped') this.current?.onTaped?.(by);
   }

@@ -345,7 +345,7 @@ const happenings = new Happenings({
   scene, renderer, camera, player, remotes, colliders: arena.colliders, net, ui, arena, match, abilities, input, isAuthority,
   positionOf: (id) => combat.positionOf(id),
 });
-match.onReset = () => happenings.stop();
+match.onReset = () => happenings.reset();
 
 // ---------- 2c2, 3c3 : un joueur éliminé regarde un coéquipier (caméra derrière lui) ----------
 let watching = null; // coéquipier regardé (son nom est affiché sous « ÉLIMINÉ »)

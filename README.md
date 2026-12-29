@@ -52,18 +52,21 @@ sont dans `src/config.js` (`arena`, `bigArena`, `realRoom` et `match.rooms`).
   s'ouvrent pour de vrai pendant les happenings (`src/happenings/openings.js`).
 
 ### Les happenings
-De temps en temps, quelqu'un débarque : la caméra de tous les joueurs se tourne vers lui, et c'est la trêve (ni tir, ni
-capacité, ni dégâts) jusqu'à la fin. On peut toujours marcher. Seulement dans les salles qui ont des portes : pour l'instant,
-la vraie salle.
+Quelqu'un débarque : la caméra de tous les joueurs se tourne vers lui, et c'est la trêve (ni tir, ni capacité, ni dégâts)
+jusqu'à la fin. On peut toujours marcher. Seulement dans les salles qui ont des portes : pour l'instant, la vraie salle.
 - **Mme Roux** entrouvre la porte et nous met un tunnel. Elle ne s'arrête que si un joueur s'approche et clique pour lui
   coller un ruban de scotch sur la bouche ; elle s'en va, et chacun retrouve sa caméra.
 - **Victor** traverse la salle, passe par la fenêtre, fait un TikTok sur le toit et repart en sprintant.
 
-L'hôte choisit le moment et la scène au hasard : la première après 20 à 40 secondes de jeu, puis toutes les 45 à 80 secondes,
-et plus souvent à l'entraînement (`happenings` dans `src/config.js`). `src/happenings.js` s'occupe de ce qui est commun (caméra,
-trêve, réseau) et `src/happenings/` contient une scène par fichier (`roux.js`, `victor.js`), le personnage (`actor.js`), les
-répliques de Mme Roux (`tunnel.js`) et les voix (`speech.js`). Pour ajouter une scène : un fichier sur le modèle de
-`victor.js`, une ligne dans `SCENES`, et ses mouvements faits comme expliqué dans `blender/happenings/`.
+C'est rare, pour que ça reste une surprise : à peu près **une partie sur cinq**, entraînement compris, et **jamais deux fois dans
+la même partie**. L'hôte tire au sort au début de la partie : y en aura-t-il un, lequel, et pendant quelle manche (de la 2e à
+la 8e). Les chances et le moment se règlent dans `src/config.js` (`happenings`) ; pour essayer une scène, y mettre `chance: 1`
+et `rounds: [1, 1]`.
+
+`src/happenings.js` s'occupe de ce qui est commun (tirage, caméra, trêve, réseau) et `src/happenings/` contient une scène par
+fichier (`roux.js`, `victor.js`), le personnage (`actor.js`), les répliques de Mme Roux (`tunnel.js`) et les voix
+(`speech.js`). Pour ajouter une scène : un fichier sur le modèle de `victor.js`, une ligne dans `SCENES`, et ses mouvements
+faits comme expliqué dans `blender/happenings/`.
 
 ## Personnages
 | Personnage | A | E |

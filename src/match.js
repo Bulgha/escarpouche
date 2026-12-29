@@ -46,7 +46,7 @@ export class Match {
     this.wins = { A: 0, B: 0 }; // manches gagnées par chaque équipe
     this.solo = false;        // mode entraînement (le 2e joueur est le mannequin)
     this.onPlay = null;       // appelé au début de chaque manche (capture de la souris)
-    this.onReset = null;      // appelé à chaque remise à zéro (un happening en cours s'arrête)
+    this.onReset = null;      // appelé à chaque remise à zéro, avant une manche ou au salon (voir happenings.js)
     this.truce = false;
   }
 
