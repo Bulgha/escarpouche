@@ -24,7 +24,8 @@ const SCENES = { roux: RouxScene, victor: VictorScene };
 const { clamp, radToDeg, randFloat } = THREE.MathUtils;
 const TURN = { time: 0.26, max: 5.5 }; // la tête se tourne : durée (s) et vitesse maximale (rad/s)
 const NARROW = 32;                     // angle de vue le plus serré, en degrés
-const ray = new THREE.Ray(), hit = new THREE.Vector3();
+const TABLE = 1.1;                     // un meuble plus bas que ça (m) porte des choses qui cachent la vue
+const ray = new THREE.Ray(), hit = new THREE.Vector3(), solid = new THREE.Box3();
 const now = () => performance.now() / 1000;
 const between = ([a, b]) => randFloat(a, b);
 const shortest = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -133,11 +134,16 @@ export class Happenings {
   }
 
   // Un mur ou un meuble cache-t-il ce point au joueur ? through(obstacle, où) : dit si on voit à travers
-  hides(point, through = () => false) {
+  // above : hauteur de ce qui est posé sur les tables (un écran d'ordinateur n'arrête personne, mais il cache)
+  hides(point, { through = () => false, above = 0 } = {}) {
     const eye = this.camera.position, far = eye.distanceTo(point) - 0.6;
     ray.origin.copy(eye);
     ray.direction.copy(point).sub(eye).normalize();
-    return this.colliders.some((box) => !box.containsPoint(point) && ray.intersectBox(box, hit) && hit.distanceTo(eye) < far && !through(box, hit));
+    return this.colliders.some((box) => {
+      solid.copy(box);
+      if (box.max.y < TABLE) solid.max.y += above;
+      return !solid.containsPoint(point) && ray.intersectBox(solid, hit) && hit.distanceTo(eye) < far && !through(box, hit);
+    });
   }
 
   // ---------- Messages ----------

@@ -17,6 +17,7 @@ const AT = { door: 3.4, stool: 8.7, window: 9.73, sill: 10.4, roof: 11.03, phone
 const FOUND = AT.phone + 0.42, SET = AT.phone + 1.72, TAKEN = AT.grab + 0.97; // le téléphone : sorti, posé, repris
 const GONE = AT.sprint + 2.95;                                               // il a passé la porte de la salle
 const FLOOR = 1.134;                                                         // hauteur du toit
+const SCREENS = 0.5;                                                         // hauteur des écrans posés sur les tables
 const LINES = [ // ce qu'il dit : [moment, texte, pendant combien de temps]
   [AT.door - 0.1, 'Faites comme si j\'étais pas là.', 3.2],
   [AT.stool - 1.4, 'Pardon, pardon… j\'en ai pour deux minutes.', 2.6],
@@ -61,15 +62,21 @@ export class VictorScene {
   get narrow() { return lerp(32, 17, this.dancing); }
   get dancing() { const k = this.t - ENTER; return smoothstep(k, AT.roof, AT.back) * (1 - smoothstep(k, AT.leap - 0.6, AT.sprint)); }
 
+  // À quel point il est caché : 1 derrière un mur ou une table, 0.5 s'il y a sans doute un écran d'ordinateur devant lui
+  get hidden() {
+    const { host, center } = this;
+    return host.hides(center, { through }) ? 1 : host.hides(center, { through, above: SCREENS }) ? 0.5 : 0;
+  }
+
   update(dt, t) {
-    const { actor, host } = this, was = this.t - ENTER, k = t - ENTER;
+    const { actor } = this, was = this.t - ENTER, k = t - ENTER;
     this.t = t;
     const at = (when) => was < when && k >= when && k - when < 0.5; // on vient de passer cet instant
     this.openings(k, at);
     if (!actor.ready) return;
     actor.show(k >= 0 && k < AT.end);
     actor.play('Tiktok', { at: k });
-    actor.update(dt, { ghost: !this.watched ? 0 : host.hides(this.center, through) ? 1 : 0.5 }); // les écrans d'ordinateur le cachent souvent
+    actor.update(dt, { ghost: this.watched ? this.hidden : 0 });
     actor.steps((pos) => sfx.play('sneaker', pos, { strength: k > AT.sprint ? 1.1 : 0.7 }), this.center.z > 6.2 ? FLOOR : 0);
     this.hold(dt, k);
     this.sounds(k, at);

@@ -19,6 +19,8 @@ import { planSvg } from './electric/plans.js';
 const $ = (id) => document.getElementById(id);
 // Texte choisi par un joueur (son nom) placé dans du HTML : affiché tel quel, jamais interprété
 const escapeHtml = (text) => String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+// Un « ? » ou un « ! » ne passe jamais seul à la ligne : l'espace qui le précède devient insécable
+const keepTogether = (text) => text.replace(/ (?=[?!:;»])/g, '\u00a0').replace(/« /g, '«\u00a0');
 
 const WEAPON_DESC = {
   slingshot: '25 à 80 dégâts<br>Maintenir pour charger',
@@ -442,8 +444,8 @@ export class UI {
     $('talk').classList.toggle('show', !!state);
     if (!state) return;
     $('talk-who').textContent = state.who;
-    $('talk-text').textContent = state.text;
-    const hint = $('talk-hint'), parts = state.hint.split('*');
+    $('talk-text').textContent = keepTogether(state.text);
+    const hint = $('talk-hint'), parts = keepTogether(state.hint).split('*');
     hint.replaceChildren(...parts.map((part, i) => {
       if (i % 2 === 0) return part;
       const el = document.createElement('kbd');
