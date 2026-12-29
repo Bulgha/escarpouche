@@ -62,7 +62,7 @@ function buildAnimated(key, { scene, clips }) {
   scene.rotation.y = Math.PI; // le modèle regarde vers +z, le jeu vers -z
   root.add(scene);
   scene.traverse((o) => {
-    if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; }
+    if (o.isMesh) { o.castShadow = !o.material.transparent; o.receiveShadow = true; o.frustumCulled = false; } // pas d'ombre sous les verres de lunettes
   });
   const mixer = new THREE.AnimationMixer(scene);
   const actions = {};

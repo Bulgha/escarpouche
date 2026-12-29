@@ -1,8 +1,9 @@
 // Modèles 3D (.glb) rangés dans public/models/.
 //
-// - Personnages (hugues, arthur, gaspouille) : modèles animés, fabriqués par blender/animer.ps1
-//   à partir des modèles d'origine (squelette + animations Repos, Marche, Tir, Lancer).
-// - Julien, Mael, Victor et Gilles n'ont pas (encore) de modèle : forme simple avec leur visage.
+// - Personnages : modèles animés, fabriqués par blender/animer_personnages.py (squelette + animations Repos,
+//   Marche, Tir, Lancer) à partir des modèles d'origine (hugues, arthur, gaspouille) ou des modèles faits
+//   d'après une photo (victor, julien, mael : voir blender/personnages/).
+// - Gilles n'a pas (encore) de modèle : forme simple avec son visage.
 // - Vraie salle de TP (salle_tp.glb) : chargée seulement quand on y va (voir realRoom.js).
 // - Personnages des happenings (roux…) : chargés juste après la vraie salle (voir happenings/actor.js).
 // - Objets des attaques (mains, armes, capacites, generateur) : voir fx/props.js.
@@ -13,7 +14,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
 const BASE = 'models/';
-const CHARACTERS = { hugues: 'hugues.glb', arthur: 'arthur.glb', gaspouille: 'gaspouille.glb' };
+const CHARACTERS = Object.fromEntries(['hugues', 'arthur', 'gaspouille', 'victor', 'julien', 'mael'].map((name) => [name, `${name}.glb`]));
 
 const loaded = {}; // nom → { scene, animations }
 
@@ -31,7 +32,7 @@ function makeMatte(root) {
 
 // Charge en arrière-plan tous les modèles présents. Ne bloque jamais le jeu.
 export function preloadModels() {
-  const loader = new GLTFLoader();
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // certains fichiers sont compressés (meshopt)
   for (const [name, file] of Object.entries(CHARACTERS)) loadModel(loader, name, file, 1);
 }
 
@@ -57,7 +58,7 @@ function loadModel(loader, name, file, attempt) {
 // Charge une salle détaillée et l'image de ses reflets, avec les mêmes précautions, puis appelle
 // onLoad(gltf, reflets). Si un fichier manque, onLoad n'est pas appelé : la salle garde sa version simple.
 export function loadRoomModel(file, reflectionsFile, onLoad, attempt = 1) {
-  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); // le fichier est compressé (meshopt)
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   const images = new THREE.TextureLoader();
   Promise.all([loader.loadAsync(BASE + file), images.loadAsync(BASE + reflectionsFile)]).then(([gltf, reflections]) => {
     if (!hasAllTextures(gltf) && attempt < 5) {

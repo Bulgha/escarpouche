@@ -15,6 +15,9 @@ const SHAPES = {
   hugues: { fingers: 0.055, thumb: 0.05, thumbTop: 0.045, mouth: [1.575, 0.3] },
   arthur: { fingers: 0.02, thumb: 0.047, thumbTop: 0.012, mouth: [1.565, 0.225] },
   gaspouille: { fingers: 0.045, thumb: 0.036, thumbTop: 0.05, mouth: [1.575, 0.165] },
+  victor: { fingers: 0.11, thumb: 0.05, thumbTop: 0.155, mouth: [1.446, 0.255] },
+  julien: { fingers: 0.105, thumb: 0.055, thumbTop: 0.135, mouth: [1.515, 0.18] },
+  mael: { fingers: 0.1, thumb: 0.05, thumbTop: 0.125, mouth: [1.53, 0.18] },
   simple: { fingers: 0.03, mouth: [1.6, 0.215] },
 };
 const CURL = 0.035;         // rayon de l'enroulement des doigts autour de l'arme

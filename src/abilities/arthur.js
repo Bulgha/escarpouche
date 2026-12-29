@@ -395,7 +395,7 @@ function makeWig() {
 
 // Pose la perruque sur le crâne d'un autre joueur. Avec un modèle animé, elle est accrochée à l'os de la
 // tête (à sa place de repos) : elle suit ses mouvements. SKULL : milieu du crâne, vers l'avant (m)
-const SKULL = { hugues: 0.13, arthur: 0.04, gaspouille: -0.02 };
+const SKULL = { hugues: 0.13, arthur: 0.04, gaspouille: -0.02, victor: 0.03, julien: 0.012, mael: 0.014 };
 function putOnHead(r, wig) {
   const { parts } = r, { real } = wig.userData, m = new THREE.Matrix4(), turn = new THREE.Quaternion();
   const bone = parts.model?.getObjectByName('head');

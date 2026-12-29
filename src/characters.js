@@ -27,8 +27,7 @@ export const CHARACTERS = {
     hair: 0x6b4a2e, skin: 0xf2c4a6, top: 0x232325, legs: 0x1e2128, shoes: 0x151515,
     abilities: ['GHB', 'Enfant'],
   },
-  // Julien et Mael : pas encore de modèle 3D, ils ont la forme simple avec leur visage.
-  // Portraits recadrés à partir de Julien.jpeg et Mael.jpeg (dossier du projet).
+  // Le visage de Julien, Mael et Victor (portrait, face) ne sert que si leur modèle 3D n'a pas pu être chargé
   julien: {
     name: 'Julien', color: 0xf2c12e, portrait: 'assets/Julien.jpeg',
     face: { u0: 0.283, u1: 0.717, v0: 0.156, v1: 0.706 },

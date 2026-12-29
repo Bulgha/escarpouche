@@ -8,17 +8,24 @@
 #   5. animations : Repos, Marche, Tir, Lancer ;
 #   6. textures réduites à 1024 px au plus, puis export .glb dans public/models/.
 #
+# Si un fichier <entrée>.json accompagne le modèle (Victor, Mael et Julien, faits d'après leur photo : voir
+# blender/personnages/), il donne la place exacte des articulations, et les poids sont calculés par diffusion :
+#   - le maillage reste lié au squelette dans sa pose en T, la pose « arme en main » n'est que la pose de départ
+#     (les épaules se plient une seule fois au lieu de deux) ;
+#   - [pose_T.glb] : le même personnage laissé bras en T et sans animation, pour les scènes (blender/happenings/).
+#
 # Utilisation (depuis le dossier du projet) :
-#   blender -b --factory-startup --python blender/animer_personnages.py -- <entrée.glb> <sortie.glb> <journal.txt> [dossier_rendus]
+#   blender -b --factory-startup --python blender/animer_personnages.py -- <entrée.glb> <sortie.glb> <journal.txt> [dossier_rendus] [pose_T.glb]
 # Les fichiers d'origine ne sont jamais modifiés : on lit l'entrée, on écrit la sortie.
 
-import bpy, sys, os, math, traceback
+import bpy, bmesh, sys, os, json, math, traceback
 import numpy as np
-from mathutils import Vector, Quaternion
+from mathutils import Vector, Quaternion, kdtree
 
 argv = sys.argv[sys.argv.index('--') + 1:]
 SRC, DST, LOG_PATH = argv[0], argv[1], argv[2]
-RENDER_DIR = argv[3] if len(argv) > 3 else None
+RENDER_DIR = argv[3] if len(argv) > 3 and argv[3] != '-' else None
+T_POSE = argv[4] if len(argv) > 4 else None
 
 HEIGHT = 1.85   # taille du personnage dans le jeu (mètres)
 FPS = 30
@@ -68,20 +75,21 @@ def vertex_array(me):
     return co.reshape(-1, 3)
 
 
-def normalize(body):
-    """Taille 1,85 m, pieds à z = 0, centré en x / y."""
+def normalize(body, joints=None):
+    """Taille 1,85 m, pieds à z = 0, centré en x / y (sur le bassin et la nuque quand on connaît les articulations)."""
     me = body.data
     co = vertex_array(me)
     zmin, zmax = co[:, 2].min(), co[:, 2].max()
     s = HEIGHT / (zmax - zmin)
     mid = (co[:, 2] > zmin + 0.4 * (zmax - zmin)) & (co[:, 2] < zmin + 0.6 * (zmax - zmin))
     cx = (co[:, 0].min() + co[:, 0].max()) / 2
-    cy = np.median(co[mid, 1])
-    co = (co - np.array([cx, cy, zmin])) * s
+    cy = np.median(co[mid, 1]) if not joints else np.mean([turned(joints['os'][n]['debut'])[1] for n in ('hips', 'head')])
+    origin = np.array([cx, cy, zmin])
+    co = (co - origin) * s
     me.vertices.foreach_set('co', co.ravel())
     me.update()
     log('échelle', round(s, 4))
-    return co
+    return co, lambda p: Vector((np.array(p) - origin) * s)
 
 
 def head_mask(me):
@@ -229,10 +237,124 @@ def skin(body, rig, segs, co, is_head, m):
     return mod
 
 
+# ---------------------------------------------------------------- articulations données (fichier .json)
+def read_joints():
+    path = os.path.splitext(SRC)[0] + '.json'
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding='utf-8') as f:
+        return json.load(f)
+
+
+def turned(p):
+    """Du repère du .glb (y vers le haut, z devant) à celui de Blender (z vers le haut, -y devant)."""
+    return (p[0], -p[2], p[1])
+
+
+def build_given_armature(joints, place):
+    """Les 17 os habituels, plus les deux épaules (shoulder_L et _R)."""
+    arm_data = bpy.data.armatures.new('Squelette')
+    rig = bpy.data.objects.new('Squelette', arm_data)
+    bpy.context.scene.collection.objects.link(rig)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode='EDIT')
+    for name, j in joints['os'].items():
+        b = arm_data.edit_bones.new(name)
+        b.head, b.tail, b.roll = place(turned(j['debut'])), place(turned(j['fin'])), 0
+        if j['parent']:
+            b.parent = arm_data.edit_bones[j['parent']]
+        if name.startswith('hand_'):
+            b.align_roll(Vector(turned(joints['dos'][name[-1]])))  # paume vers -z, comme les autres modèles
+    bpy.ops.object.mode_set(mode='OBJECT')
+    return rig
+
+
+def smoothstep(x):
+    x = np.clip(x, 0, 1)
+    return x * x * (3 - 2 * x)
+
+
+def skin_by_diffusion(body, rig, co, is_head, joints, place):
+    """Poids diffusés dans le volume (Blender), puis un peu lissés. La tête et les lunettes suivent d'un bloc."""
+    names = [b.name for b in rig.data.bones]
+    # Le .glb coupe le maillage le long des images : on le recoud sur une copie, le calcul veut une forme fermée
+    copy = body.copy()
+    copy.data = body.data.copy()
+    bpy.context.scene.collection.objects.link(copy)
+    bm = bmesh.new()
+    bm.from_mesh(copy.data)
+    glass = [i for i, m in enumerate(copy.data.materials) if m and m.name.split('.')[0] in ('Monture', 'Branches', 'Verres')]
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.material_index in glass], context='FACES')
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-5)
+    bm.to_mesh(copy.data)
+    bm.free()
+    bpy.ops.object.select_all(action='DESELECT')
+    copy.select_set(True)
+    rig.select_set(True)
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.parent_set(type='ARMATURE_AUTO')
+    W = np.zeros((len(copy.data.vertices), len(names)))
+    column = {g.index: names.index(g.name) for g in copy.vertex_groups}
+    for v in copy.data.vertices:
+        for g in v.groups:
+            W[v.index, column[g.group]] = g.weight
+    lost = W.sum(1) < 1e-6
+    points = vertex_array(copy.data)
+    if lost.any():  # points que la diffusion n'a pas atteints : l'os le plus proche
+        segs = [(np.array(b.head_local), np.array(b.tail_local)) for b in rig.data.bones]
+        near = np.stack([seg_dist(points[lost], a, b) for a, b in segs], 1).argmin(1)
+        W[np.nonzero(lost)[0], near] = 1
+    W /= W.sum(1, keepdims=True)
+    e = np.zeros(len(copy.data.edges) * 2, int)
+    copy.data.edges.foreach_get('vertices', e)
+    e = e.reshape(-1, 2)
+    for _ in range(4):
+        near, count = np.zeros_like(W), np.zeros(len(W))
+        for a, b in ((0, 1), (1, 0)):
+            np.add.at(near, e[:, a], W[e[:, b]])
+            np.add.at(count, e[:, a], 1)
+        W = (W + near / np.maximum(count, 1)[:, None]) / 2
+    # Au-dessus de la ligne menton - nuque, tout suit la tête ; juste en dessous, le cou prend le relais
+    chin, nape = [np.array(place((0, -z, y)))[1:] for y, z in joints['tete']]
+    across = np.array([-(nape - chin)[1], (nape - chin)[0]]) / np.linalg.norm(nape - chin)
+    above = smoothstep((((points[:, 1:] - chin) @ across) * np.sign(across[1]) + 0.035) / 0.035)
+    above *= np.abs(points[:, 0]) < 0.2
+    head = names.index('head')
+    W *= (1 - above)[:, None]
+    W[:, head] += above
+    np.put_along_axis(W, np.argsort(-W, axis=1)[:, 4:], 0.0, axis=1)  # 4 os au maximum par sommet
+    W /= W.sum(1, keepdims=True)
+    # Retour au maillage d'origine
+    tree = kdtree.KDTree(len(points))
+    for i, p in enumerate(points):
+        tree.insert(p, i)
+    tree.balance()
+    groups = [body.vertex_groups.new(name=n) for n in names]
+    glasses = np.zeros(len(co), bool)
+    for p in body.data.polygons:
+        if p.material_index in glass:
+            glasses[list(p.vertices)] = True
+    for i, p in enumerate(co):
+        if glasses[i]:
+            groups[head].add([i], 1.0, 'REPLACE')
+            continue
+        row = W[tree.find(p)[1]]
+        for j in np.nonzero(row > 0.004)[0]:
+            groups[j].add([i], float(row[j]), 'REPLACE')
+    bpy.data.objects.remove(copy, do_unlink=True)
+    mod = body.modifiers.new('Armature', 'ARMATURE')
+    mod.object = rig
+    body.parent = rig
+    log('poids diffusés, sommets perdus :', int(lost.sum()), 'sur', len(lost))
+
+
 # ---------------------------------------------------------------- poses
+REST = {}  # modèles liés en T : os → (rotation qui amène à la pose « arme en main », orientation obtenue)
+
+
 def local(pb, W):
     """Rotation W exprimée dans les axes de la scène → rotation locale de l'os."""
-    R = pb.bone.matrix_local.to_quaternion()
+    R = REST[pb.name][1] if pb.name in REST else pb.bone.matrix_local.to_quaternion()
     return R.inverted() @ W @ R
 
 
@@ -256,6 +378,28 @@ def aim_pose(rig):
         P[f'forearm_{side}'].rotation_quaternion = local(P[f'forearm_{side}'], Ry(-s * 28) @ Rz(-s * 12))
     # bras gauche un peu plus bas : il soutient l'arme
     P['upper_arm_L'].rotation_quaternion = local(P['upper_arm_L'], Rx(26) @ Rz(-96))
+
+
+def aim_from_T(rig):
+    """La même pose « arme en main », pour un modèle lié en T dont les bras ne sont pas tout à fait horizontaux."""
+    B = rig.data.bones
+    rest = {b.name: b.matrix_local.to_quaternion() for b in B}
+    for side, s in (('L', 1), ('R', -1)):
+        flat = Rz(-s * 90)  # os horizontal, dos vers le haut
+        upper = Rx(26) @ Rz(-96) if side == 'L' else Rx(20) @ Rz(94)
+        fore = upper @ Ry(-s * 28) @ Rz(-s * 12)
+        parent = B[f'upper_arm_{side}'].parent.name
+        posed = rest[parent]
+        for name, wanted in ((f'upper_arm_{side}', upper @ flat), (f'forearm_{side}', fore @ flat), (f'hand_{side}', fore @ flat)):
+            REST[name] = ((posed @ rest[parent].inverted() @ rest[name]).inverted() @ wanted, wanted)
+            parent, posed = name, wanted
+    take_rest_pose(rig)
+
+
+def take_rest_pose(rig):
+    reset_pose(rig)
+    for name, (turn, _) in REST.items():
+        rig.pose.bones[name].rotation_quaternion = turn
 
 
 def apply_pose_as_rest(body, rig, mod):
@@ -288,11 +432,13 @@ def make_action(rig, name, n_frames, key, rot_bones, loc_bones=()):
     for f in range(n_frames + 1):
         reset_pose(rig)
         key(P, f, n_frames)
+        for n, (turn, _) in REST.items():
+            P[n].rotation_quaternion = turn @ P[n].rotation_quaternion
         for n in rot_bones:
             P[n].keyframe_insert('rotation_quaternion', frame=f, group=n)
         for n in loc_bones:
             P[n].keyframe_insert('location', frame=f, group=n)
-    reset_pose(rig)
+    take_rest_pose(rig)
     log('animation', name, n_frames, 'images')
     return act
 
@@ -390,7 +536,7 @@ def render_sheet(rig, acts, path):
     for label, act, frame, view in shots:
         rig.animation_data.action = acts[act] if act else None
         if not act:
-            reset_pose(rig)
+            take_rest_pose(rig)
         scene.frame_set(frame)
         loc, rot = views[view]
         cam.location = loc
@@ -402,7 +548,7 @@ def render_sheet(rig, acts, path):
         tiles.append(px)
         bpy.data.images.remove(img)
     rig.animation_data.action = None
-    reset_pose(rig)
+    take_rest_pose(rig)
     rows = [np.concatenate(tiles[i:i + 4], axis=1) for i in range(0, len(tiles), 4)]
     sheet = np.concatenate(rows[::-1], axis=0)  # les pixels Blender partent du bas
     out = bpy.data.images.new('planche', sheet.shape[1], sheet.shape[0])
@@ -431,14 +577,16 @@ def shrink_textures(body):
 
 
 # ---------------------------------------------------------------- export
-def export(body, rig):
+def export(body, rig, path, animated=True):
     bpy.ops.object.select_all(action='DESELECT')
     body.select_set(True)
     rig.select_set(True)
     bpy.context.view_layer.objects.active = rig
-    os.makedirs(os.path.dirname(DST), exist_ok=True)
-    opts = dict(filepath=DST, export_format='GLB', use_selection=True, export_animations=True,
+    os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
+    opts = dict(filepath=path, export_format='GLB', use_selection=True, export_animations=animated,
                 export_animation_mode='ACTIONS', export_skins=True, export_yup=True, export_apply=False)
+    if REST:  # le squelette part dans la pose « arme en main », le maillage reste lié en T
+        opts['export_rest_position_armature'] = False
     # Options utiles mais facultatives (selon la version de Blender) :
     # images en JPEG (fichier plus léger), et pas de pistes pour les os immobiles d'une animation
     # (sinon "Tir" figerait les jambes pendant "Marche" dans le jeu).
@@ -454,23 +602,31 @@ def export(body, rig):
             name = next((k for k in optional if k in str(e)), next(iter(optional)))
             log('export : option ignorée', name)
             optional.pop(name)
-    log('export ok', DST, os.path.getsize(DST), 'octets')
+    log('export ok', path, os.path.getsize(path), 'octets')
 
 
 def main():
     body = import_model()
-    co = normalize(body)
+    joints = read_joints()
+    co, place = normalize(body, joints)
     is_head = head_mask(body.data)
-    m = measure(co, is_head)
-    rig, segs = build_armature(m)
-    mod = skin(body, rig, segs, co, is_head, m)
-    aim_pose(rig)
-    apply_pose_as_rest(body, rig, mod)
+    shrink_textures(body)
+    if joints:
+        rig = build_given_armature(joints, place)
+        skin_by_diffusion(body, rig, co, is_head, joints, place)
+        if T_POSE:
+            export(body, rig, T_POSE, animated=False)
+        aim_from_T(rig)
+    else:
+        m = measure(co, is_head)
+        rig, segs = build_armature(m)
+        mod = skin(body, rig, segs, co, is_head, m)
+        aim_pose(rig)
+        apply_pose_as_rest(body, rig, mod)
     acts = build_actions(rig)
     if RENDER_DIR:
         render_sheet(rig, acts, os.path.join(RENDER_DIR, os.path.splitext(os.path.basename(DST))[0] + '_planche.png'))
-    shrink_textures(body)
-    export(body, rig)
+    export(body, rig, DST)
 
 
 try:
