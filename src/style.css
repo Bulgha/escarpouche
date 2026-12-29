@@ -176,8 +176,10 @@ kbd.on { border-color: #fff3e0; color: #fff3e0; box-shadow: 0 0 0.9rem rgba(255,
 .plan .A { fill: var(--blue); }
 .plan .B { fill: var(--red); }
 #plan { height: 16.4rem; margin-top: 0.8rem; }
-#plan .plan path { stroke-dasharray: 1; animation: draw 0.9s ease-out both; }
-@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+/* Le plan se trace en une seconde. Le trait garde la même épaisseur partout, donc sa longueur se compte à l'écran et non
+   dans le dessin : 4 fois celle du dessin suffit pour aller jusqu'au bout, même sur un très grand écran */
+#plan .plan path { stroke-dasharray: 4; animation: draw 2.4s linear both; }
+@keyframes draw { from { stroke-dashoffset: 4; } to { stroke-dashoffset: 0; } }
 
 .room-card { display: block; }
 .room-card .card-plan { display: block; height: 14.6rem; margin-top: 0.4rem; opacity: 0.8; transition: opacity 0.3s, filter 0.3s; }

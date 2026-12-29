@@ -54,8 +54,7 @@ const SOLIDS = [
   [-8.32, -8.1, 4.28, 4.47, 3, WALL],
   [8.28, 8.49, 4.28, 4.47, 3, WALL],
   [-0.07, 0.2, 4.25, 4.47, 3, WALL],
-  // Cloison entre la 113 et la 112 : ouverte à deux endroits
-  [-0.18, -0.01, -2.7, -2.32, TOP, WOOD],
+  // Cloison entre la 113 et la 112 : ouverte à deux endroits. Côté couloir, son montant est collé au mur : rien à contourner
   [-0.18, -0.01, 0.65, 2.15, TOP, WOOD],
   [-0.18, -0.01, 3.23, 4.47, TOP, WOOD],
   [-0.18, -0.01, -2.7, 4.47, TOP, WOOD, 2.62], // au-dessus des ouvertures

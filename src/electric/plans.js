@@ -14,7 +14,7 @@ export const PLANS = {
   },
   realRoom: {
     size: [208, 86], spawns: { A: [[5, 49], [10, 44], [10, 54]], B: [[194, 49], [184, 54], [184, 44]] },
-    walls: 'M106 83h-3v-83h99v4l-1 1v44h0v14l7 1v22h-3v-2h-2l-1 2h-96zM0 17l7 -1v-11h-1v-5h95v86h-95v-2h-3v2h-3zM111 53h2v-12h-2z',
+    walls: 'M0 17l7 -1v-11h-1v-5h196v4l-1 1v44h0v14l7 1v22h-3v-2h-2l-1 2h-96v-3h-3v-12h-2v15h-95v-2h-3v2h-3zM111 53h2v-12h-2zM101 58h2v-18h-2z',
     benches: 'M199 78h7v-13h-7zM195 86h4v-5h-4zM158 86h30v-7h-24v1h-6zM161 25v21h0v8h12v-8h-1v-21zM139 86h11v-71h-11zM113 86h12v-71h-12zM83 15v71h12v-71zM61 86h12v-71h-12zM40 86h11v-71h-11zM10 67v19h18v-71h-12v52z',
   },
 };
