@@ -21,7 +21,10 @@ Jeu de tir 3D en 1 contre 1, 2 contre 2 ou 3 contre 3, dans le navigateur, dans 
 
 Contrôles (clavier AZERTY) : ZQSD se déplacer · Espace sauter · Souris viser · Clic tirer · A / E capacités · M couper le son · Échap pause.
 Les touches sont aussi rappelées dans **Réglages**, avec le volume, la sensibilité de la souris, l'axe vertical,
-les effets électriques des menus et le compteur d'images par seconde (`src/settings.js`).
+la trajectoire avant de lancer, les effets électriques des menus et le compteur d'images par seconde (`src/settings.js`).
+
+**Voir la trajectoire avant de lancer** (éteint au départ) : A ou E ne lance plus la capacité tout de suite, mais montre où
+elle va partir ; un clic la lance, la même touche l'annule (`src/abilities/aiming.js` et `src/fx/preview.js`).
 
 Les noms apparaissent dans le salon, dans les messages d'élimination (« Tu as éliminé Léa ! », « Éliminé par Hugo »),
 sous « ÉLIMINÉ » quand on regarde un coéquipier, et dans le tableau de fin de partie. Le code est dans `src/names.js`.
@@ -31,7 +34,7 @@ sous « ÉLIMINÉ » quand on regarde un coéquipier, et dans le tableau de fin 
 |---|---|---|
 | Salle de TP (20 × 28 m) | 1 contre 1, 2 contre 2 | Paillasses, armoires et une paillasse au centre |
 | Grande salle (30 × 40 m) | 3 contre 3 | Deux fois plus de place. Deux rangées de grandes étagères font trois allées (gauche, centre, droite), avec un passage étroit au milieu de chaque rangée. Une baie de serveurs au centre. Chaque équipe part d'une zone peinte au sol à sa couleur, abritée derrière une grande étagère : les deux équipes ne se voient pas en début de manche |
-| Vraie salle de TP (22 × 11 m) | Tous, si l'hôte choisit « Vraie salle de TP » en créant la partie | Les salles 113 et 112 et leur bout de couloir, refaites d'après un scan 3D et agrandies de 20 % pour pouvoir circuler. On peut sauter sur toutes les tables, courir dessus et tirer de là-haut. On passe d'une salle à l'autre par la cloison ouverte, par le couloir ou par-dessus les paillasses. Chaque équipe part d'une salle, cachée derrière le panneau central de la cloison |
+| Vraie salle de TP (22 × 11 m) | Tous, si l'hôte choisit « Vraie salle de TP » en créant la partie | Les salles 113 et 112 et leur bout de couloir, refaites d'après un scan 3D et agrandies de 20 % pour pouvoir circuler. On peut sauter sur toutes les tables, courir dessus et tirer de là-haut ; les sauts y sont plus courts qu'ailleurs, à la taille de la salle. On passe d'une salle à l'autre par la cloison ouverte, par le couloir ou par-dessus les paillasses. Chaque équipe part d'une salle, cachée derrière le panneau central de la cloison |
 
 Les deux premières salles sont symétriques (demi-tour autour du centre) : aucune équipe n'est avantagée.
 La vraie salle ne l'est pas : les équipes y changent de côté à chaque manche.
@@ -45,6 +48,22 @@ sont dans `src/config.js` (`arena`, `bigArena`, `realRoom` et `match.rooms`).
   faite de boîtes, avec exactement les mêmes obstacles.
 - La lumière est calculée d'avance et rangée dans le modèle : si on déplace un meuble dans Blender, il faut
   refaire ce calcul (et déplacer son obstacle dans `SOLIDS`).
+- Les fenêtres donnent sur le toit du bâtiment voisin. Une fenêtre, la porte de la 113 et celle du bout du couloir
+  s'ouvrent pour de vrai pendant les happenings (`src/happenings/openings.js`).
+
+### Les happenings
+De temps en temps, quelqu'un débarque : la caméra de tous les joueurs se tourne vers lui, et c'est la trêve (ni tir, ni
+capacité, ni dégâts) jusqu'à la fin. On peut toujours marcher. Seulement dans les salles qui ont des portes : pour l'instant,
+la vraie salle.
+- **Mme Roux** entrouvre la porte et nous met un tunnel. Elle ne s'arrête que si un joueur s'approche et clique pour lui
+  coller un ruban de scotch sur la bouche ; elle s'en va, et chacun retrouve sa caméra.
+- **Victor** traverse la salle, passe par la fenêtre, fait un TikTok sur le toit et repart en sprintant.
+
+L'hôte choisit le moment et la scène au hasard : la première après 20 à 40 secondes de jeu, puis toutes les 45 à 80 secondes,
+et plus souvent à l'entraînement (`happenings` dans `src/config.js`). `src/happenings.js` s'occupe de ce qui est commun (caméra,
+trêve, réseau) et `src/happenings/` contient une scène par fichier (`roux.js`, `victor.js`), le personnage (`actor.js`), les
+répliques de Mme Roux (`tunnel.js`) et les voix (`speech.js`). Pour ajouter une scène : un fichier sur le modèle de
+`victor.js`, une ligne dans `SCENES`, et ses mouvements faits comme expliqué dans `blender/happenings/`.
 
 ## Personnages
 | Personnage | A | E |
@@ -112,10 +131,24 @@ Puis ouvrir http://localhost:5173. Les valeurs d'équilibrage sont dans `src/con
 Chaque envoi sur la branche `main` met le jeu en ligne automatiquement (GitHub Pages).
 
 ## Personnages animés (Blender)
-Les modèles `public/models/hugues.glb`, `arthur.glb` et `gaspouille.glb` sont fabriqués automatiquement
-à partir des modèles d'origine (`Hugues3D.glb`, `Arthur3D.jpeg`, `Gaspouille3D.jpeg`) : squelette,
-pose « arme en main » et animations Repos, Marche, Tir, Lancer. Pour les refaire (Blender doit être installé) :
+Les modèles des personnages (`public/models/`) sont fabriqués par `blender\animer_personnages.py` à partir de modèles
+immobiles : squelette, pose « arme en main » et animations Repos, Marche, Tir, Lancer.
+- Hugues, Arthur et Gaspouille : modèles d'origine `Hugues3D.glb`, `Arthur3D.jpeg`, `Gaspouille3D.jpeg`.
+- Victor, Julien et Mael : modèles faits d'après leur photo, `Victor3D.glb`, `Julien3D.glb`, `Mael3D.glb`. Chacun est
+  accompagné d'un `.json` qui donne la place de ses articulations.
+
+Ces fichiers d'origine restent sur ton PC, dans le dossier du projet : ils ne sont pas publiés. Pour refaire les
+personnages (Blender doit être installé) :
 ```
 powershell -ExecutionPolicy Bypass -File blender\animer.ps1 -Planches
 ```
-Les images de contrôle arrivent dans `blender\rendus\`. Le script est `blender\animer_personnages.py`.
+Les images de contrôle arrivent dans `blender\rendus\`. Pour n'en refaire qu'un, ajouter son nom avant `-Planches`.
+On peut ensuite compresser un modèle avec `blender\emballer.mjs` (1 Mo → 400 Ko, facultatif). Si la main d'un personnage
+change, régler sa ligne dans `SHAPES` (`src/avatarArms.js`). Gilles n'a pas encore de modèle : il a une forme simple.
+
+## Crédits
+- Mouvements de Mme Roux et de Victor : « The data used in this project was obtained from mocap.cs.cmu.edu. The database was
+  created with funding from NSF EIA-0196217. » (fichiers BVH convertis par B. Hahne), retouchés et complétés à la main.
+- Corps de Mme Roux : données libres de MakeHuman (CC0). Le personnage est inventé.
+- Formes de Victor, Julien et Mael : ébauchées avec TripoSG (licence MIT), puis reprises d'après leur photo.
+- Moteur 3D : Three.js (MIT). Connexion entre joueurs : PeerJS (MIT). Polices : B612 et Playwrite (OFL).

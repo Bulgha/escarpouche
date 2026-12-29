@@ -1,8 +1,7 @@
 // Modèles 3D (.glb) rangés dans public/models/.
 //
 // - Personnages : modèles animés, fabriqués par blender/animer_personnages.py (squelette + animations Repos,
-//   Marche, Tir, Lancer) à partir des modèles d'origine (hugues, arthur, gaspouille) ou des modèles faits
-//   d'après une photo (victor, julien, mael : voir blender/personnages/).
+//   Marche, Tir, Lancer) à partir de modèles immobiles (voir le README, section « Personnages animés »).
 // - Gilles n'a pas (encore) de modèle : forme simple avec son visage.
 // - Vraie salle de TP (salle_tp.glb) : chargée seulement quand on y va (voir realRoom.js).
 // - Personnages des happenings (roux…) : chargés juste après la vraie salle (voir happenings/actor.js).

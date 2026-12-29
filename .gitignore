@@ -7,6 +7,10 @@ dist
 # Images de contrôle produites par blender/animer.ps1 -Planches
 blender/rendus/
 
+# Données téléchargées pour les happenings (blender/happenings/telecharger.py)
+blender/happenings/donnees/
+__pycache__
+
 # Fichiers d'origine (gardés sur ton PC, pas publiés) :
 # les copies utilisées par le jeu sont dans public/assets/ et public/models/
 /Arthur.jpeg
@@ -24,5 +28,8 @@ blender/rendus/
 /Hugues3D.glb
 /Arthur3D.jpeg
 /Gaspouille3D.jpeg
+/Victor3D.*
+/Julien3D.*
+/Mael3D.*
 /Hugues, gaspouille et arthur.blend
 /Idées pour le jeu.txt

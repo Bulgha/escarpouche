@@ -4,11 +4,19 @@ Personnages (animés) — fabriqués par blender\animer.ps1 à partir des modèl
   hugues.glb       personnage Hugues
   arthur.glb       personnage Arthur
   gaspouille.glb   personnage Gaspouille
+  victor.glb       personnage Victor
+  julien.glb       personnage Julien
+  mael.glb         personnage Mael
 Pour les refaire après avoir modifié un modèle d'origine, voir le README (section « Personnages animés »).
 Dans hugues.glb et gaspouille.glb, les épaules ont ensuite été recousues (le bras se détachait du corps quand il
 se lève) : si on refait ces fichiers, cette retouche est perdue.
-Julien, Mael, Victor et Gilles n'ont pas encore de modèle : ils ont une forme simple avec leur
-visage (photo pour Julien, Mael et Victor, dessin provisoire pour Gilles).
+Victor, Julien et Mael sont faits d'après leur photo, puis compressés.
+Gilles n'a pas encore de modèle : il a une forme simple avec un dessin provisoire. Si le modèle d'un personnage
+manque, le jeu lui donne aussi une forme simple, avec son visage.
+
+Happenings (voir le README, section « Les happenings ») — fabriqués avec blender\happenings\ :
+  roux.glb         Mme Roux : son visage qui parle, sa porte, son départ
+  victor_toit.glb  Victor : tout son trajet, du couloir au toit et retour
 
 Vraie salle de TP (voir le README, section « Salles ») :
   salle_tp.glb            salles 113 et 112 et leur couloir, avec leur lumière

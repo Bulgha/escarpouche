@@ -8,8 +8,8 @@
 #   5. animations : Repos, Marche, Tir, Lancer ;
 #   6. textures réduites à 1024 px au plus, puis export .glb dans public/models/.
 #
-# Si un fichier <entrée>.json accompagne le modèle (Victor, Mael et Julien, faits d'après leur photo : voir
-# blender/personnages/), il donne la place exacte des articulations, et les poids sont calculés par diffusion :
+# Si un fichier <entrée>.json accompagne le modèle (Victor, Julien et Mael, faits d'après leur photo), il donne la place
+# exacte des articulations, et les poids sont calculés par diffusion :
 #   - le maillage reste lié au squelette dans sa pose en T, la pose « arme en main » n'est que la pose de départ
 #     (les épaules se plient une seule fois au lieu de deux) ;
 #   - [pose_T.glb] : le même personnage laissé bras en T et sans animation, pour les scènes (blender/happenings/).
