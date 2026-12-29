@@ -257,7 +257,7 @@ export class VictorAbilities {
         this.pulls.set(msg.target, { to, time: 0, duration: dist / S.pullSpeed });
         if (msg.target === ctx.myId) { // c'est moi qui suis attrapé : petit saut, puis je file vers Victor
           ctx.player.velocity.set(0, Math.max(ctx.player.velocity.y, S.pullHop), 0);
-          ctx.player.onGround = false;
+          ctx.player.onGround = ctx.player.jumping = false;
         }
         sfx.play('scarfHit', where);
         break;

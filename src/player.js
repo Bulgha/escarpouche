@@ -2,6 +2,7 @@
 
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
+import { room } from './map.js';
 
 const P = CONFIG.player;
 const EPS = 1e-4;
@@ -23,6 +24,7 @@ export class Player {
     this.yaw = 0;   // rotation gauche/droite
     this.pitch = 0; // rotation haut/bas
     this.onGround = false;
+    this.jumping = false; // en plein saut (et pas en train de tomber ou d'être tiré)
     this.health = P.maxHealth;
     this.speedFactor = 1; // < 1 : ralenti par une capacité (pancarte de Mael)
     this.climb = 0;       // hauteur que la vue doit encore rattraper après être monté sur un meuble
@@ -38,7 +40,7 @@ export class Player {
     this.yaw = spawn.yaw;
     this.pitch = 0;
     this.climb = this.low = 0;
-    this.seated = false;
+    this.seated = this.jumping = false;
     this.health = P.maxHealth;
     this.alive = true;
   }
@@ -52,11 +54,13 @@ export class Player {
     this.pitch = Math.max(-1.55, Math.min(1.55, this.pitch));
 
     // --- Direction voulue (ZQSD) ---
+    const jump = { ...P, ...room.jump }; // une salle peut avoir son propre saut (voir CONFIG.realRoom.jump)
+    const speed = this.jumping ? jump.airSpeed : P.walkSpeed;
     const fwd = (input.isDown('forward') ? 1 : 0) - (input.isDown('back') ? 1 : 0);
     const side = (input.isDown('right') ? 1 : 0) - (input.isDown('left') ? 1 : 0);
     const wish = new THREE.Vector3(side, 0, -fwd);
     if (wish.lengthSq() > 0) wish.normalize();
-    wish.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw).multiplyScalar(P.walkSpeed * this.speedFactor);
+    wish.applyAxisAngle(new THREE.Vector3(0, 1, 0), this.yaw).multiplyScalar(speed * this.speedFactor);
 
     // Au sol : réponse immédiate (nerveux). En l'air : contrôle partiel.
     const k = this.onGround ? 1 : Math.min(1, P.airControl * dt * 10);
@@ -65,12 +69,13 @@ export class Player {
 
     // --- Saut + gravité ---
     if (this.onGround && input.isDown('jump')) {
-      this.velocity.y = P.jumpSpeed;
+      this.velocity.y = jump.jumpSpeed;
       this.onGround = false;
+      this.jumping = true;
     }
     // Vitesse moyenne pendant l'image : le saut monte aussi haut sur un PC lent que sur un PC rapide
     const before = this.velocity.y;
-    this.velocity.y -= P.gravity * dt;
+    this.velocity.y -= (this.jumping ? jump.gravity : P.gravity) * dt;
     const rise = ((before + this.velocity.y) / 2) * dt;
 
     // --- Déplacement axe par axe, avec collisions ---
@@ -85,6 +90,7 @@ export class Player {
       this.velocity.y = 0;
       this.onGround = true;
     }
+    if (this.onGround) this.jumping = false;
 
     // --- Caméra ---
     this.climb *= Math.exp(-16 * dt); // la vue monte en douceur sur le meuble

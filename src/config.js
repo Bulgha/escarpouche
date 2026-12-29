@@ -8,6 +8,7 @@ export const CONFIG = {
     jumpSpeed: 7,          // vitesse verticale au moment du saut (m/s)
     gravity: 22,           // m/s²
     airControl: 0.6,       // contrôle en l'air (0 = aucun, 1 = total)
+    airSpeed: 7.5,         // vitesse gardée pendant un saut (m/s) : elle règle sa longueur
     ledge: 0.4,            // en sautant contre un meuble bas, on monte dessus s'il manque moins de 40 cm…
     maxClimb: 1.5,         // …mais jamais sur les meubles de plus de 1,5 m (armoires, étagères)
     eyeHeight: 1.6,        // hauteur des yeux (m)
@@ -48,6 +49,9 @@ export const CONFIG = {
     // Lumière des joueurs et des objets (la salle a la sienne, dans son modèle) : le sol et les murs orange
     // la réchauffent, et elle tombe presque droit du plafond
     light: { ground: 0xa88a70, ambient: 1.9, sun: 1.5, sunPosition: [6, 30, 4] },
+    // Son saut : aussi haut, à 15 cm près (on monte toujours sur les tables), mais 2 fois plus court que dans les
+    // grandes salles, 2,3 m avec de l'élan. L'élan se perd en l'air, et on retombe plus vite.
+    jump: { jumpSpeed: 7.55, gravity: 30, airSpeed: 3.2 },
     kidJumps: true,        // l'enfant de Gaspouille saute sur les tables : les rangées sont trop longues à contourner
     spawns: {
       // Chaque équipe démarre dans une salle, cachée de l'autre par le panneau central de la cloison
