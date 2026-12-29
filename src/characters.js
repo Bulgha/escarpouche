@@ -4,7 +4,7 @@
 // face : zone du visage dans l'image du portrait, en fractions de l'image
 //        (u0,u1 = gauche → droite ; v0,v1 = bas → haut).
 // illustration : image de la carte sur l'écran de choix (format portrait 2:3, ex. 600 x 900).
-//        Sans illustration, la carte affiche une étiquette avec le nom du personnage.
+//        Sans illustration, la carte montre le personnage lui-même, en 3D (portraits.js).
 // sleeve : couleur des avant-bras (manches longues = couleur du haut ; t-shirt = peau).
 // scarf, scarfStripe : couleurs de l'écharpe autour du cou (seulement si le personnage en porte une).
 
@@ -36,7 +36,6 @@ export const CHARACTERS = {
   },
   mael: {
     name: 'Mael', color: 0x9b59b6, portrait: 'assets/Mael.jpeg',
-    illustration: 'assets/illustrations/mael.jpeg', // d'après « Illustration mael.jpeg »
     face: { u0: 0.293, u1: 0.713, v0: 0.260, v1: 0.794 },
     hair: 0x6b4a30, skin: 0xf0c4a8, top: 0x232325, legs: 0xc8b48a, shoes: 0x222222,
     abilities: ['Manifestation', 'Tiers temps'],
