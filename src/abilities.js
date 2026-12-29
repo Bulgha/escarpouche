@@ -37,7 +37,7 @@ const V = CONFIG.characters.victor;
 const GR = CONFIG.characters.gilles;
 
 // Signes au-dessus des autres joueurs, dessinés dans fx/icons.js (y : hauteur · stops : le mannequin d'entraînement s'arrête)
-const ICONS = {
+export const ICONS = {
   sleep: { y: 2.45, bob: true, stops: true }, // endormi (GHB)
   frozen: { y: 2.3, stops: true },            // figé (Tiers temps)
   question: { y: 2.3 },                       // répond à la question de Victor

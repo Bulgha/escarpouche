@@ -42,6 +42,9 @@ class Lights {
     return glow ?? { pos: pos.clone(), color: new THREE.Color(), stop() {} };
   }
 
+  // Éteint les lueurs passagères (celles qu'on tient s'éteignent avec leur objet)
+  clear() { for (const g of this.glows ?? []) if (g.life < Infinity) this.glows.delete(g); }
+
   update(dt) {
     for (const g of this.glows) {
       g.age += dt;

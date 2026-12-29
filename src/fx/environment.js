@@ -101,7 +101,8 @@ function fromRealRoom(side) {
   return target;
 }
 
-// Pièce claire, rangées de néons au plafond, fenêtres d'un côté : de quoi faire briller un objet
+// Pièce claire, rangées de néons au plafond, fenêtres d'un côté : de quoi faire briller un objet.
+// Même taille d'image (128) que pour la vraie salle : sinon, changer de salle ferait refaire toutes les matières.
 function fromSimpleRoom() {
   const scene = new THREE.Scene();
   const box = new THREE.BoxGeometry();
@@ -121,9 +122,12 @@ function fromSimpleRoom() {
   add(0x2f6f8f, 0.35, -4, -0.6, -4, 5, 0.12, 2);
   add(0x2f6f8f, 0.35, 4, -0.6, 4, 5, 0.12, 2);
   add(0xcfe4ff, 3, 9.9, 0.7, -3, 0.1, 1.5, 7);
+  const cube = new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType });
+  new THREE.CubeCamera(0.1, 60, cube).update(renderer, scene);
   const pmrem = new THREE.PMREMGenerator(renderer);
-  const target = pmrem.fromScene(scene, 0.02, 0.1, 60);
+  const target = pmrem.fromCubemap(cube.texture);
   pmrem.dispose();
+  cube.dispose();
   used.forEach((o) => o.dispose());
   return target;
 }

@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { loadRoomModel } from './models.js';
 import { setRealReflections } from './fx/environment.js';
+import { prepareSurfaces } from './fx/surfaces.js';
 import { FX_LAYER } from './fx/sprites.js';
 
 const CENTER = { x: 0.075, z: -0.2 }; // milieu de la salle, couloir compris
@@ -90,6 +91,7 @@ export function buildRealRoom({ scene, renderer, camera }, conf) {
     await sendToGPU(model, { scene, renderer, camera });
     group.remove(simple);
     group.add(model);
+    prepareSurfaces(); // les impacts se posent maintenant sur les vraies surfaces
   });
   return { group, colliders };
 }

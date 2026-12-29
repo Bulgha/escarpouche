@@ -132,6 +132,13 @@ function laces(side) { // quatre tours de lacet sur le cou-de-pied
   });
 }
 
+// Les formes sont les mêmes pour tous les personnages : calculées une seule fois, puis gardées
+let shapes = null;
+const allShapes = () => (shapes ??= {
+  bust: bust(),
+  sides: [1, -1].map((side) => ({ arm: limb(ARM, side, 0.13, sleeve), leg: limb(LEG, side, 0.09, trouser), shoe: along(SHOE, side, 2.3), sole: along(SOLE, side, 4), laces: laces(side) })),
+});
+
 export class SelfBody {
   constructor(scene, character) {
     this.scene = scene;
@@ -151,15 +158,16 @@ export class SelfBody {
       this.group.add(mesh);
       return mesh;
     };
-    this.bust = add(bust(), top);
-    for (const side of [1, -1]) {
-      add(limb(ARM, side, 0.13, sleeve), top).material.side = THREE.DoubleSide;
-      add(limb(LEG, side, 0.09, trouser), legs).material.side = THREE.DoubleSide;
-      add(along(SHOE, side, 2.3), leather);
-      add(along(SOLE, side, 4), rubber);
-      for (const g of laces(side)) add(g, lace);
+    const { bust, sides } = allShapes();
+    this.bust = add(bust, top);
+    for (const s of sides) {
+      add(s.arm, top);
+      add(s.leg, legs);
+      add(s.shoe, leather);
+      add(s.sole, rubber);
+      for (const g of s.laces) add(g, lace);
     }
-    for (const m of [leather, rubber]) m.side = THREE.DoubleSide;
+    for (const m of [top, legs, leather, rubber]) m.side = THREE.DoubleSide;
     scene.add(this.group);
   }
 
@@ -173,6 +181,6 @@ export class SelfBody {
 
   dispose() {
     this.group.removeFromParent();
-    this.group.traverse((o) => { if (o.isMesh) { o.geometry.dispose(); o.material.dispose(); } });
+    this.group.traverse((o) => { if (o.isMesh) o.material.dispose(); });
   }
 }

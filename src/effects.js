@@ -11,7 +11,7 @@ import { decals } from './fx/decals.js';
 import { lights } from './fx/lights.js';
 import { shake } from './fx/shake.js';
 import { usePhysics } from './fx/physics.js';
-import { useSurfaces, surfaceAt, CHIPS } from './fx/surfaces.js';
+import { useSurfaces, prepareSurfaces, surfaceAt, CHIPS } from './fx/surfaces.js';
 import { makeDart } from './weaponModels.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -35,8 +35,10 @@ class Effects {
     this.darts = [];
   }
 
-  // Lumière d'ambiance de la salle, pour ce que les lampes du jeu n'éclairent pas (fumée, traces, gouttes)
+  // Nouvelle salle : ses surfaces, et sa lumière d'ambiance pour ce que les lampes du jeu n'éclairent pas
+  // (fumée, traces, gouttes)
   setRoom(r) {
+    prepareSurfaces();
     const c = r.key === 'realRoom' ? [0.86, 0.79, 0.72] : [0.9, 0.9, 0.92];
     sprites.ambient.setRGB(...c);
     decals.light.value.setRGB(...c);
@@ -57,6 +59,8 @@ class Effects {
     sprites.clear();
     debris.clear();
     decals.clear();
+    lights.clear();
+    shake.level = 0;
     for (const d of this.darts) d.dart.removeFromParent();
     this.darts = [];
   }

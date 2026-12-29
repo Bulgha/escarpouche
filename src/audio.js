@@ -110,7 +110,8 @@ class Sfx {
     this.echo.buffer = buffer;
   }
 
-  get on() { return this.ctx?.state === 'running'; }
+  // silent : pendant la répétition des effets, derrière les menus (fx/rehearsal.js)
+  get on() { return !this.silent && this.ctx?.state === 'running'; }
 
   // Sortie d'un son : volume selon la distance, gauche ou droite, et part d'écho
   output(wet) {

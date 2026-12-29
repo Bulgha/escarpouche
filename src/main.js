@@ -20,6 +20,7 @@ import { loadProps } from './fx/props.js';
 import { initEnvironment } from './fx/environment.js';
 import { shake } from './fx/shake.js';
 import { Screen } from './fx/screen.js';
+import { Rehearsal } from './fx/rehearsal.js';
 import { sfx } from './audio.js';
 import { teams, teamOf, membersOf } from './teams.js';
 import { names, nameOf } from './names.js';
@@ -297,6 +298,7 @@ input.onLockChange = (locked) => {
   ui.setLocked(locked);
 };
 ui.setCharacter('hugues');
+const rehearsal = new Rehearsal({ renderer, scene, camera, viewmodel, screen: screen3d }); // chaque effet est préparé avant de servir
 const portraits = new Portraits(renderer, (kind, name, canvas) => ui.setCardArt(kind, name, canvas));
 
 // Début de manche sans souris capturée (le navigateur peut le refuser sans clic) :
@@ -405,7 +407,10 @@ function loop() {
   ui.setStatus({ frozen: sight?.frozen > 0, sleep: sight?.sleep > 0, drunk: sight?.drunk > 0, wig: !!sight?.wig });
 
   ui.update(dt);
-  if (ui.covered) portraits.update(); // photos des cartes de l'écran de choix, une par image
+  if (ui.covered) {
+    portraits.update(); // photos des cartes de l'écran de choix, une par image
+    rehearsal.update(dt);
+  }
   // Un menu cache entièrement le jeu : inutile de dessiner la 3D. Une image par seconde suffit à tout garder
   // prêt sur la carte graphique, pour que la manche commence sans à-coup.
   sinceRender += dt;
@@ -430,4 +435,4 @@ function loop() {
 loop();
 
 // Accès depuis la console du navigateur pour déboguer
-window.game = { renderer, scene, player, arena, room, net, remotes, combat, input, match, camera, abilities, viewmodel, effects, sfx, ui, teams };
+window.game = { renderer, scene, player, arena, room, net, remotes, combat, input, match, camera, abilities, viewmodel, effects, sfx, ui, teams, rehearsal };
