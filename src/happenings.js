@@ -62,6 +62,8 @@ export class Happenings {
   // On regarde malgré soi
   get watching() { return !!this.current?.focus && this.match.phase === 'play'; }
   get tape() { return this.watching ? this.current.tape : null; }
+  // L'hôte décide. S'il a quitté la partie, chacun finit la scène de son côté
+  get decides() { return this.isAuthority() || !this.net.connected; }
 
   // Les personnages se chargent une fois la salle arrivée, l'un après l'autre
   load() {
@@ -73,6 +75,7 @@ export class Happenings {
   // Avant le déplacement du joueur : la scène avance, et la tête se tourne
   update(dt) {
     if (this.arena.openings?.ready) this.load();
+    if (this.match.phase === 'victory') this.stop(); // le tableau de fin de partie est affiché : plus personne ne regarde
     if (this.current) {
       this.current.update(dt, now() - this.start);
       if (this.current.over) this.stop();
@@ -139,7 +142,7 @@ export class Happenings {
 
   // ---------- Messages ----------
   send(msg) {
-    if (this.isAuthority()) this.handleMessage({ ...msg, id: this.net.myId });
+    if (this.decides) this.handleMessage({ ...msg, id: this.net.myId });
     else this.net.send({ t: 'happening', ...msg });
   }
 
@@ -150,7 +153,7 @@ export class Happenings {
   }
 
   handleMessage(msg) {
-    if (!this.isAuthority()) return this.receive(msg);
+    if (!this.decides) return this.receive(msg);
     if (msg.ev === 'tape' && this.current?.accepts?.(msg.id)) this.announce({ ev: 'taped', by: msg.id });
   }
 

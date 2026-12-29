@@ -110,7 +110,10 @@ export class Network {
         if (msg.t === 'full') { refused = true; this.onStatus('error', 'partie pleine'); return; }
         this.onMessage(msg);
       });
-      conn.on('close', () => { if (!refused) this.onStatus('opponent-left'); });
+      conn.on('close', () => {
+        this.conns.delete('host');
+        if (!refused) this.onStatus('opponent-left');
+      });
     });
     this.peer.on('error', (e) => this.onStatus('error', e.type === 'peer-unavailable' ? 'introuvable' : e.type));
   }

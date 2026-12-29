@@ -11,6 +11,7 @@ const LIKED = /am[ée]lie|audrey|aur[ée]lie|marie|julie|hortense|denise|[ée]lo
 const VOWELS = { A: 'aàâ', E: 'eéèêëiîïy', O: 'oôöuùûü' };
 const PAUSES = { ',': 0.18, ';': 0.25, ':': 0.28, '.': 0.42, '!': 0.42, '?': 0.45, '…': 0.55 };
 const synth = globalThis.speechSynthesis;
+globalThis.addEventListener?.('pagehide', () => synth?.cancel()); // sinon, Chrome continue de parler après la page
 
 // Découpe un texte en mouvements de la bouche : [{ at, to, shape, char }] et la durée totale (s)
 export function mouthOf(text) {
