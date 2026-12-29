@@ -18,6 +18,7 @@ const SLAM = 0.62;                                             // la porte de la
 const KNOCK = ENTER + 3.283, AJAR = ENTER + 3.944, TALK = ENTER + 5.9; // moments du mouvement « Arrive »
 const AJAR_FOR = 0.62, GAP = 50 / 180;                         // elle ouvre de 50° (180° : grande ouverte)
 const STICK = 0.28;                                            // du clic au ruban collé
+const RETRY = 1;                                               // sans réponse de l'hôte, on peut recliquer
 const LEAVE = 2.1;                                             // elle se retourne, tant de secondes après
 const DOOR = new THREE.Vector3(-7.4, 1.55, -3.2), EXIT = new THREE.Vector3(-10.96, 1.2, -4.64);
 const DOORWAY = new THREE.Box3(new THREE.Vector3(-8.3, 0, -3.85), new THREE.Vector3(-6.7, 2.7, -2.76)); // la porte et elle
@@ -75,6 +76,7 @@ export class RouxScene {
     // On regarde la porte, puis son visage
     if (t > AJAR + 0.25 && actor.headAt(face)) this.head.copy(face).setY(face.y - 0.1);
     if (this.reached !== null) this.reached += dt;
+    if (this.reached > RETRY && this.stuckAt === null) this.reached = null;
     this.lunge(dt);
   }
 
@@ -184,10 +186,11 @@ export class RouxScene {
     player.moveAxis('z', step.z);
   }
 
-  // Chez l'hôte : un joueur a cliqué. Est-il vraiment assez près ?
+  // Chez l'hôte : un joueur a cliqué. Est-il vraiment assez près ? L'hôte le voit avec un peu de retard :
+  // s'il arrive en courant, il lui semble encore à deux ou trois mètres de là
   accepts(id) {
     const feet = this.host.positionOf(id);
-    return this.talking && !!feet && Math.hypot(feet.x - this.head.x, feet.z - this.head.z) < H.reach + 1;
+    return this.talking && !!feet && Math.hypot(feet.x - this.head.x, feet.z - this.head.z) < H.reach + 3;
   }
 
   // Message de l'hôte : le ruban est collé par ce joueur
