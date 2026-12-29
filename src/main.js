@@ -333,22 +333,6 @@ combat.hitKids = (owner, test) => abilities.gaspouille.hitKids(owner, test); // 
 // Tremblement de Gilles : les tirs partent de travers (écart maximal, en radians)
 combat.aimSpread = () => (abilities.shaking ? THREE.MathUtils.degToRad(CONFIG.characters.gilles.tremor.spread) : 0);
 
-// Vision floue (Tiers temps de Mael) : on floute l'image 3D, pas l'interface
-let blurPx = 0;
-function setBlur(px) {
-  if (px === blurPx) return;
-  blurPx = px;
-  renderer.domElement.style.filter = px ? `blur(${px}px)` : '';
-}
-
-// Vue aplatie (Question de merde de Victor) : l'image 3D est écrasée en une bande au milieu de l'écran
-let flat = false;
-function setFlat(on) {
-  if (on === flat) return;
-  flat = on;
-  renderer.domElement.style.transform = on ? `scaleY(${CONFIG.characters.victor.question.flatten})` : '';
-}
-
 // ---------- 2c2, 3c3 : un joueur éliminé regarde un coéquipier (caméra derrière lui) ----------
 let watching = null; // coéquipier regardé (son nom est affiché sous « ÉLIMINÉ »)
 function spectate() {
@@ -406,20 +390,18 @@ function loop() {
     speed: Math.hypot(player.velocity.x, player.velocity.z) * (player.onGround ? 1 : 0.2),
     charge: combat.charge,
     itemOut: combat.itemOut, // boomerang en vol, condensateur lancé, bout du câble parti
-    visible: player.alive && match.phase !== 'pick' && !abilities.handsBusy(), // arme rangée : pancarte, pipi, ligoté…
+    visible: player.alive && match.phase !== 'pick' && (abilities.signUp || abilities.pointing || !abilities.handsBusy()), // arme rangée : pipi, ligoté…
+    sign: abilities.signUp,   // Mael tient sa pancarte à deux mains
+    point: abilities.pointing, // Hugues désigne un élève du doigt
+    ...abilities.victor.grip(), // écharpe de Victor dans la main gauche
     shake: abilities.shaking, // Tremblement de Gilles (ou son Auto-tremblement)
     down: input.locked && input.mouseDown && combat.canShoot(),
     fallSpeed: player.onGround ? 0 : player.velocity.y,
   });
-  // Effets des capacités sur l'écran : flou, vue aplatie, figé, endormi, bourré
-  const blurLeft = abilities.blurUntil - performance.now() / 1000;
-  setBlur(player.alive && blurLeft > 0 ? Math.ceil(7 * Math.min(1, blurLeft / 0.6)) : 0);
-  setFlat(player.alive && abilities.flattened);
-  const alive = player.alive;
-  ui.setStatus({
-    frozen: alive && abilities.frozen, sleep: alive && abilities.asleep, drunk: alive && abilities.drunk,
-    wig: alive && abilities.arthur.wearingWig(), // perruque d'Arthur sur la tête
-  });
+  // Effets des capacités sur ce qu'on voit : l'image (flou, givre, vue aplatie…) et le message qui l'explique
+  const sight = player.alive && !waiting ? abilities.sight() : null;
+  screen3d.effects.update(dt, sight, camera);
+  ui.setStatus({ frozen: sight?.frozen > 0, sleep: sight?.sleep > 0, drunk: sight?.drunk > 0, wig: !!sight?.wig });
 
   ui.update(dt);
   if (ui.covered) portraits.update(); // photos des cartes de l'écran de choix, une par image

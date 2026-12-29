@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { sprites, FX_LAYER } from './sprites.js';
 import { shake } from './shake.js';
 import { updateEnvironment } from './environment.js';
+import { ScreenEffects } from './screenEffects.js';
 
 const size = new THREE.Vector2();
 
@@ -21,17 +22,17 @@ export class Screen {
     this.plain = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
     sprites.uniforms.uDepth.value = this.distance.depthTexture;
     sprites.uniforms.uRange.value.set(camera.near, camera.far);
-    this.effects = null; // branché par main.js (screenEffects.js)
+    this.effects = new ScreenEffects(renderer);
   }
 
-  render(state) {
+  render() {
     const { renderer, scene, camera, viewmodel } = this;
     if (renderer.getContext().isContextLost()) return;
     updateEnvironment(camera);
     const settle = shake.apply(camera);
     renderer.autoClear = true;
     this.measure();
-    const target = this.effects?.begin(state) ?? null; // image à retoucher, ou null : directement à l'écran
+    const target = this.effects.begin(); // image à retoucher, ou null : directement à l'écran
     renderer.setRenderTarget(target);
     renderer.render(scene, camera);
     if (viewmodel.visible) {

@@ -170,12 +170,6 @@ function buildSimple(key) {
   return parts;
 }
 
-// Cache la tête : c'est son propre corps que le joueur voit en baissant les yeux
-export function hideHead(parts) {
-  if (parts.head) parts.head.visible = false;
-  parts.model?.traverse((o) => { if (o.isMesh && ['Tete', 'Monture', 'Branches', 'Verres'].includes(o.material.name)) o.visible = false; });
-}
-
 // ---------------------------------------------------------------- animation
 // speed : vitesse au sol (m/s) · pitch : visée haut/bas · dir : 1 en avançant, -1 en reculant
 const held = { type: '', item: null };

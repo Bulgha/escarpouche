@@ -5,6 +5,7 @@
 //   programme : corps d'une fonction GLSL qui renvoie la lumière (0 à 1) à la place vUv, uTime secondes après l'apparition
 //   cover     : part de la couleur qui cache ce qu'il y a derrière (sur un mur clair, une lumière seule serait trop pâle)
 //   through   : force à travers les murs et les meubles (0 : cachée, comme un vrai objet)
+//   uniforms  : réglages du programme, nombres ou images
 
 import * as THREE from 'three';
 import { FX_LAYER } from './sprites.js';
@@ -32,7 +33,7 @@ export class Glow extends THREE.Group {
         fragmentShader: /* glsl */`
           uniform vec3 uColor;
           uniform float uTime, uFade, uLevel;
-          ${Object.keys(uniforms).map((name) => `uniform float ${name};`).join('\n')}
+          ${Object.keys(uniforms).map((name) => `uniform ${uniforms[name].value?.isTexture ? 'sampler2D' : 'float'} ${name};`).join('\n')}
           varying vec2 vUv;
           varying vec3 vSide, vEye;
           ${SHINE}

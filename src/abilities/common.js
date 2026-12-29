@@ -30,28 +30,6 @@ export function disposeTree(root) {
   });
 }
 
-// Texte flottant toujours tourné vers la caméra (ex. « Zzz » au-dessus d'un joueur endormi)
-export function textSprite(text, { color = '#ffffff', bg = 'rgba(10, 15, 25, 0.6)', height = 0.4 } = {}) {
-  const c = document.createElement('canvas');
-  c.width = 256; c.height = 128;
-  const g = c.getContext('2d');
-  g.fillStyle = bg;
-  g.beginPath();
-  g.roundRect(8, 8, 240, 112, 40);
-  g.fill();
-  g.fillStyle = color;
-  g.font = 'bold 72px system-ui, "Segoe UI Emoji", sans-serif';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillText(text, 128, 68);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
-  sprite.scale.set(height * 2, height, 1);
-  sprite.renderOrder = 20;
-  return sprite;
-}
-
 // Déplacement avec collisions contre les meubles (boîtes), axe par axe, comme le joueur.
 // pos = position des pieds, vel = vitesse (m/s). Renvoie true si le corps est posé.
 // gravity : la chute est comptée ici, à la même hauteur quel que soit le nombre d'images par seconde.

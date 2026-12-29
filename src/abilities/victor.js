@@ -3,7 +3,7 @@
 // A - Question de merde : chaque adversaire reçoit une question à deux réponses (touches 1 et 2).
 //     Il peut bouger et tirer pendant ce temps. Bonne réponse : rien ne se passe.
 //     Mauvaise réponse, ou pas de réponse en 5 s : sa vue est aplatie pendant 4 s
-//     (l'image du jeu est écrasée en une bande au milieu de l'écran).
+//     (l'image du jeu s'écrase en une bande au milieu de l'écran, comme un vieux téléviseur qui lâche).
 //     Les questions sont dans src/questions.js.
 // E - Coup d'écharpe : l'écharpe part droit devant (12 m, arrêtée par les murs et les meubles)
 //     et attrape même si on vise un peu à côté. L'adversaire attrapé est ramené à 1,5 m
@@ -19,7 +19,9 @@ import { room } from '../map.js';
 import { sfx } from '../audio.js';
 import { sameTeam } from '../teams.js';
 import { QUESTIONS } from '../questions.js';
-import { now, forward, rightOf, mat, disposeTree } from './common.js';
+import { effects } from '../effects.js';
+import { ScarfRibbon, prepareScarf } from '../fx/scarf.js';
+import { now } from './common.js';
 
 const Q = CONFIG.characters.victor.question;
 const S = CONFIG.characters.victor.scarf;
@@ -35,6 +37,7 @@ export class VictorAbilities {
     this.recent = [];         // dernières questions posées, pour ne pas retomber dessus tout de suite
     this.scarves = new Map(); // id de Victor → écharpe lancée
     this.pulls = new Map();   // id du joueur attrapé → { to, time, duration } pendant qu'il est tiré
+    prepareScarf();
     // Réponse avec les touches 1 et 2 (en haut du clavier ou sur le pavé numérique),
     // sauf pendant qu'on écrit dans un champ du menu (« Ton nom »)
     addEventListener('keydown', (e) => {
@@ -48,11 +51,6 @@ export class VictorAbilities {
   askQuestion() {
     this.ctx.broadcast({ t: 'ability', a: 'question' });
     return true;
-  }
-
-  // Vue aplatie : seulement après une mauvaise réponse (ou pas de réponse à temps)
-  flattened() {
-    return now() < this.flatUntil;
   }
 
   applyQuestion(caster) {
@@ -196,24 +194,29 @@ export class VictorAbilities {
     ctx.broadcast({ t: 'ability', a: 'scarfHit', by: s.owner, target: id, to: round(to) });
   }
 
-  // Main droite de Victor (d'où part l'écharpe), ou null s'il n'est plus là
+  // Main gauche de Victor (d'où part l'écharpe), ou null s'il n'est plus là
   handOf(id) {
     const { ctx } = this;
     if (ctx.combat.alive.get(id) === false) return null;
-    if (id === ctx.myId) { // vue à la 1re personne : en bas à droite de l'écran
+    if (id === ctx.myId) { // vue à la 1re personne : le poing, en bas à gauche de l'écran
       ctx.camera.updateMatrixWorld();
-      return ctx.camera.localToWorld(new THREE.Vector3(0.22, -0.28, -0.5));
+      const view = ctx.combat.viewmodel;
+      return view?.visible ? view.fist : ctx.camera.localToWorld(new THREE.Vector3(-0.26, -0.28, -0.5));
     }
     const r = ctx.remotes.get(id);
-    if (!r?.group.visible) return null;
-    const p = r.group.position, yaw = r.group.rotation.y;
-    return p.clone().addScaledVector(forward(yaw), 0.58).addScaledVector(rightOf(yaw), 0.24).setY(p.y + 1.35);
+    return r?.group.visible ? r.leftHand() : null;
   }
 
-  // Milieu du corps d'un joueur, tel qu'on le voit sur cette machine
-  chestOf(id) {
-    const feet = id === this.ctx.myId ? this.ctx.player.position : this.ctx.remotes.get(id)?.group.position;
-    return feet ? feet.clone().setY(feet.y + 1.1) : null;
+  // Ce que fait la main gauche du joueur local, à la première personne : tenir l'écharpe, tirer dessus
+  grip() {
+    const s = this.scarves.get(this.ctx.myId);
+    return { holding: !!s, tug: s?.state === 'hooked' };
+  }
+
+  // Milieu du corps d'un joueur, tel qu'on le voit sur cette machine, et vers où il est tourné
+  bodyOf(id) {
+    const me = id === this.ctx.myId, r = this.ctx.remotes.get(id), feet = me ? this.ctx.player.position : r?.group.position;
+    return feet ? { centre: feet.clone().setY(feet.y + 1.12), yaw: me ? this.ctx.player.yaw : r.group.rotation.y } : null;
   }
 
   // ---------------- Commun ----------------
@@ -234,7 +237,8 @@ export class VictorAbilities {
         this.scarves.get(msg.id)?.dispose();
         this.scarves.set(msg.id, new Scarf(ctx.scene, msg.id, at, new THREE.Vector3(...msg.d).normalize(), msg.len));
         sfx.play('scarf', msg.id === ctx.myId ? null : at);
-        ctx.remotes.get(msg.id)?.playShot('throw'); // geste de lancer
+        if (msg.id === ctx.myId) ctx.combat.viewmodel?.toss(); // geste de lancer
+        else ctx.remotes.get(msg.id)?.playShot('throw');
         break;
       case 'scarfHit': {
         const s = this.scarves.get(msg.by);
@@ -246,6 +250,7 @@ export class VictorAbilities {
           break;
         }
         s?.hook(msg.target);
+        if (feet) effects.hitCloth(feet.clone().setY(feet.y + 1.15), null, 0x3a3a3e);
         const to = new THREE.Vector3(...msg.to);
         const dist = feet ? Math.hypot(to.x - feet.x, to.z - feet.z) : 0;
         this.pulls.set(msg.target, { to, time: 0, duration: dist / S.pullSpeed });
@@ -278,7 +283,9 @@ export class VictorAbilities {
     for (const [id, s] of this.scarves) {
       const seg = s.extend(dt);
       if (seg && !s.hit && ctx.isAuthority() && ctx.canAct()) this.checkScarf(s, seg[0], seg[1]);
-      if (!s.update(dt, this)) { s.dispose(); this.scarves.delete(id); }
+      const out = s.update(dt, this);
+      if (!out) { s.dispose(); this.scarves.delete(id); }
+      if (id !== ctx.myId) ctx.remotes.get(id)?.setHands({ holding: out, tug: out && s.state === 'hooked' });
     }
     // Joueurs tirés vers Victor (le joueur local, lui, est géré par updatePull)
     for (const [id, p] of this.pulls) {
@@ -290,7 +297,7 @@ export class VictorAbilities {
 
   reset() {
     this.closeQuestion();
-    for (const s of this.scarves.values()) s.dispose();
+    for (const [id, s] of this.scarves) { s.dispose(); this.ctx.remotes.get(id)?.setHands({ holding: false, tug: false }); }
     this.scarves.clear();
     this.pulls.clear();
   }
@@ -318,30 +325,10 @@ function reach(o, d, colliders) {
 }
 
 // ---------------- L'écharpe ----------------
-// Un long ruban noir rayé de gris (comme sur l'image de Victor) entre sa main et le bout.
-// Elle part droit devant (out), s'accroche à l'adversaire attrapé pendant qu'il est tiré (hooked),
-// puis revient dans la main (back).
-const SCARF_COLOR = '#1a1a1a';
-const STRIPE_COLOR = '#6e6e6e';
-let scarfTexture = null;
-function getScarfTexture() {
-  if (scarfTexture) return scarfTexture;
-  const c = document.createElement('canvas');
-  c.width = 16; c.height = 64;
-  const g = c.getContext('2d');
-  g.fillStyle = SCARF_COLOR;
-  g.fillRect(0, 0, 16, 64);
-  g.fillStyle = STRIPE_COLOR;
-  g.fillRect(0, 36, 16, 20);
-  scarfTexture = new THREE.CanvasTexture(c);
-  scarfTexture.colorSpace = THREE.SRGBColorSpace;
-  scarfTexture.wrapS = scarfTexture.wrapT = THREE.RepeatWrapping;
-  return scarfTexture;
-}
-
+// Elle part droit devant (out), s'enroule autour de l'adversaire attrapé pendant qu'il est tiré (hooked), puis
+// revient dans la main (back). Le ruban de laine lui-même est dans fx/scarf.js.
 class Scarf {
   constructor(scene, owner, o, d, len) {
-    this.scene = scene;
     this.owner = owner;
     this.o = o;          // départ (les yeux de Victor) et direction de la visée
     this.d = d;
@@ -351,19 +338,8 @@ class Scarf {
     this.hold = 0;
     this.hit = false;    // l'hôte a trouvé quelqu'un : plus besoin de chercher
     this.target = null;
-    this.tip = o.clone(); // bout de l'écharpe
-
-    this.tex = getScarfTexture().clone();
-    this.tex.needsUpdate = true;
-    // Ruban : un tube aplati de 1 m de long (étiré à la bonne longueur à chaque image)
-    this.ribbon = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1, 8, 1, true).rotateX(Math.PI / 2),
-      new THREE.MeshStandardMaterial({ map: this.tex, roughness: 0.95, side: THREE.DoubleSide }));
-    // Anneau enroulé autour de l'adversaire attrapé
-    this.ring = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.07, 6, 18).rotateX(Math.PI / 2), mat(SCARF_COLOR));
-    this.ring.visible = false;
-    this.group = new THREE.Group();
-    this.group.add(this.ribbon, this.ring);
-    scene.add(this.group);
+    this.wrap = 0;       // 0 : elle arrive sur l'adversaire, 1 : enroulée
+    this.ribbon = new ScarfRibbon(scene);
   }
 
   // Allonge l'écharpe ; renvoie le morceau parcouru [de, à] en mètres (null si elle ne s'allonge plus)
@@ -381,34 +357,17 @@ class Scarf {
     const hand = victor.handOf(this.owner);
     if (!hand) return false; // Victor éliminé : l'écharpe disparaît
     if (this.state === 'out') {
-      this.tip.copy(this.o).addScaledVector(this.d, this.reach);
+      this.ribbon.fly(dt, hand, this.o.clone().addScaledVector(this.d, this.reach));
       if (this.reach >= this.len && (this.hold += dt) > 0.08) this.state = 'back'; // personne : elle revient
     } else if (this.state === 'hooked') {
-      const chest = victor.chestOf(this.target);
-      if (chest && victor.pulls.has(this.target)) this.tip.copy(chest);
-      else this.state = 'back';
+      const body = victor.bodyOf(this.target);
+      if (body && victor.pulls.has(this.target)) {
+        this.wrap = Math.min(1, this.wrap + dt / 0.13);
+        this.ribbon.tie(dt, hand, body, this.wrap);
+      } else this.state = 'back';
     }
-    if (this.state === 'back') {
-      const gap = this.tip.distanceTo(hand);
-      if (gap < 0.3) return false; // revenue dans la main
-      this.tip.lerp(hand, Math.min(1, (S.speed * dt) / gap));
-    }
-    this.ring.visible = this.state === 'hooked';
-    this.ring.position.copy(this.tip);
-    const length = hand.distanceTo(this.tip);
-    this.ribbon.visible = length > 0.05;
-    if (this.ribbon.visible) {
-      this.ribbon.position.lerpVectors(hand, this.tip, 0.5);
-      this.ribbon.lookAt(this.tip);
-      this.ribbon.scale.set(0.17, 0.07, length);
-      this.tex.repeat.set(1, length / 0.3); // une rayure tous les 30 cm
-    }
-    return true;
+    return this.state !== 'back' || this.ribbon.comeBack(dt, hand, S.speed * 0.6);
   }
 
-  dispose() {
-    this.scene.remove(this.group);
-    disposeTree(this.group);
-    this.tex.dispose();
-  }
+  dispose() { this.ribbon.dispose(); }
 }

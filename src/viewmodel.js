@@ -7,7 +7,7 @@
 
 import * as THREE from 'three';
 import { Hand } from './fx/hands.js';
-import { RIGS } from './fx/rigs.js';
+import { RIGS, LeftThrow } from './fx/rigs.js';
 import { lights } from './fx/lights.js';
 import { hasProp } from './fx/props.js';
 
@@ -32,6 +32,8 @@ export class Viewmodel {
     this.body.add(this.right.root, this.left.root);
     this.rigs = Object.fromEntries(Object.entries(RIGS).map(([k, Rig]) => [k, new Rig(this)]));
     this.weapon = 'slingshot';
+    this.shown = 'slingshot';  // ce qu'on voit : l'arme, la pancarte (sign) ou l'index tendu (point)
+    this.leftThrow = new LeftThrow(this);
     this.time = 0;
     this.up = 0;               // 0 : arme baissée, 1 : en main
     this.lag = { x: 0, y: 0, yaw: null, pitch: 0 };
@@ -52,11 +54,14 @@ export class Viewmodel {
 
   setWeapon(w) {
     if (this.weapon === w) return;
-    this.rigs[this.weapon].show(false);
     this.weapon = w;
-    this.up = 0;
     this.rigs[w].enter?.();
   }
+
+  // Quelque chose part de la main gauche (bouteille, écharpe)
+  toss() { this.leftThrow.since = 0; }
+  // Endroit du monde où l'on voit la main gauche fermée : l'écharpe en part
+  get fist() { return this.toWorld(this.leftThrow.fist); }
 
   setCharacter(key) {
     this.right.dress(key);
@@ -78,9 +83,16 @@ export class Viewmodel {
 
   // state : { speed, charge, itemOut, visible, shake, down, fallSpeed }
   //   itemOut : l'arme a quitté la main · shake : elle tremble (Tremblement) · down : clic maintenu
+  //   sign : pancarte levée (Mael) · point : il désigne quelqu'un (Hugues)
+  //   holding, tug : la main gauche tient l'écharpe, et tire dessus (Victor)
   update(dt, state = {}) {
-    const { speed = 0, visible = true, shake = false, fallSpeed = 0 } = state;
-    const rig = this.rigs[this.weapon];
+    const { speed = 0, visible = true, shake = false, fallSpeed = 0, sign = false, point = false } = state;
+    const shown = sign ? 'sign' : point ? 'point' : this.weapon, rig = this.rigs[shown];
+    if (shown !== this.shown) { // ce qu'on tenait disparaît, le reste monte dans l'image
+      this.rigs[this.shown].show(false);
+      this.shown = shown;
+      this.up = 0;
+    }
     const ready = hasProp('Squelette') && this.right.load() && this.left.load() && rig.load();
     this.up = damp(this.up, visible ? 1 : 0, visible ? 11 : 16, dt);
     this.visible = ready && this.up > 0.02;
@@ -125,6 +137,7 @@ export class Viewmodel {
 
     rig.show(true);
     rig.update(dt, state);
+    this.leftThrow.update(dt, state);
     for (const [hand, elbow] of [[this.right, ELBOW.right], [this.left, ELBOW.left]]) {
       if (!hand.root.visible) continue;
       hand.apply();

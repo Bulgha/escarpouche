@@ -136,7 +136,8 @@ export class JulienAbilities {
       case 'jagerThrow': {
         const o = new THREE.Vector3(...msg.o);
         this.bottles.push(new JagerBottle(ctx.scene, msg.id, o, new THREE.Vector3(...msg.v), ctx.colliders));
-        ctx.remotes.get(msg.id)?.playShot('throw'); // geste de lancer
+        if (msg.id === ctx.myId) ctx.combat.viewmodel?.toss(); // geste de lancer
+        else ctx.remotes.get(msg.id)?.playShot('throw');
         sfx.play('jagerThrow', msg.id === ctx.myId ? null : o);
         break;
       }

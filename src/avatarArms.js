@@ -6,7 +6,7 @@
 // demande que des os nommés upper_arm, forearm et hand, _R et _L, posés le long de leur axe y.
 
 import * as THREE from 'three';
-import { HOLD, hand, mix, place, throwing } from './fx/rigs.js';
+import { HOLD, TOWING, hand, mirror, mix, place, throwing } from './fx/rigs.js';
 import { pouchAt } from './heldWeapons.js';
 
 // Forme des mains, en mètres depuis le poignet : début des doigts, début du pouce (de côté), jusqu'où il va vers
@@ -130,10 +130,10 @@ const READY = {
   coax: hand([0.25, -0.29, -0.33], [-0.17, -0.1, -1], [0.07, -1, 0.1]),
 };
 const FLICK = hand([0.16, -0.2, -0.5], [-0.22, -0.62, -0.8], [0, -0.8, 0.6]);
-const mirror = (m) => new THREE.Matrix4().makeScale(-1, 1, 1).multiply(m).multiply(new THREE.Matrix4().makeScale(-1, 1, 1));
 const GUARD = mirror(hand([0.22, -0.56, -0.25], [-0.3, -0.2, -1], [-1, -0.25, 0.1])); // main gauche au repos
 const TIED = hand([0.13, -0.8, 0.13], [-0.35, -1, 0.2], [0.2, 0, 1]);                  // mains liées dans le dos
 const HANGING = hand([0.32, -0.84, -0.06], [0, -1, -0.12], [-1, 0, 0]);                // bras ballants
+const SIGN = place([0.03, -0.64, -0.3], [-5, 0, 3]);                                   // bas du manche de la pancarte
 const undo = Object.fromEntries(Object.entries(HOLD).map(([k, m]) => [k, m.clone().invert()]));
 const SPOT = { right: place([0, 0, -0.05], [0, -38, -38]), left: place([0, 0, -0.17], [0, 34, 34]) }; // mains sur la sarbacane
 
@@ -145,6 +145,11 @@ export class AvatarArms {
     this.since = 9;   // secondes depuis le dernier tir
     this.gesture = 9; // … depuis le dernier geste de la main gauche (bouteille, écharpe, élève désigné…)
     this.pose = null; // 'tied' (ligoté), 'asleep' (endormi), 'hanging' (photo des menus), 'frozen' (figé) ou null
+    this.sign = null;       // pancarte tenue à deux mains (Mael)
+    this.holding = false;   // l'écharpe est dans la main gauche (Victor)…
+    this.tug = false;       // … et il tire dessus
+    this.shaking = false;   // les mains tremblent (Tremblement de Gilles)
+    this.tow = { hold: 0, tug: 0 };
     this.time = 0;
     // Du repère d'une main (doigts vers -z, paume vers +y) à celui de l'os (doigts vers +y, paume vers -z)
     this.bone = new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -1, 0));
@@ -181,9 +186,16 @@ export class AvatarArms {
       this.put(this.left, left.premultiply(m1.makeTranslation(0, EYES, 0)));
       return;
     }
+    if (this.sign) { this.carry(step, move); return; }
     const eyes = new THREE.Matrix4().makeRotationX(pitch * 0.85).setPosition(0, EYES, -0.06);
     eyes.multiply(m1.makeTranslation(Math.cos(step) * 0.008 * move, -Math.abs(Math.sin(step)) * 0.012 * move, 0));
     const swing = new THREE.Matrix4().makeTranslation(0, EYES + 0.02 * move, Math.sin(step) * 0.11 * move - 0.06);
+    if (this.shaking) {
+      const n = (f, k) => Math.sin(this.time * f + k) * 0.6 + Math.sin(this.time * f * 1.71 + k * 2) * 0.4;
+      const jolt = place([n(67, 0) * 0.016, n(79, 1) * 0.018, n(59, 2) * 0.008], [n(71, 3) * 3.5, n(61, 4) * 3.5, n(83, 5) * 4]);
+      eyes.multiply(jolt);
+      swing.multiply(jolt);
+    }
     let left = swing.multiply(GUARD);
 
     if (type === 'slingshot') {
@@ -214,6 +226,22 @@ export class AvatarArms {
       const thrown = mirror(throwing(mirror(from), Math.min(g, 0.34)));
       left = eyes.multiply(mix(thrown, from, smooth(clamp01((g - 0.34) / 0.45))));
     }
+    const { tow } = this, k = 1 - Math.exp(-18 * dt);
+    tow.hold += ((this.holding ? 1 : 0) - tow.hold) * k;
+    tow.tug += ((this.tug ? 1 : 0) - tow.tug) * k;
+    if (tow.hold > 0.02) { // bras tendu qui tient l'écharpe, puis qui la ramène
+      const pull = new THREE.Matrix4().makeTranslation(-0.02, 0.02, -0.14 + 0.26 * tow.tug);
+      left = mix(left, eyes.clone().multiply(pull).multiply(TOWING), smooth(tow.hold));
+    }
     this.put(this.left, left);
+  }
+
+  // Pancarte levée : le manche dans les deux mains, le panneau au-dessus de la tête, qui se balance avec les pas
+  carry(step, move) {
+    const t = this.time, W = new THREE.Matrix4().makeTranslation(0, EYES - Math.abs(Math.sin(step)) * 0.02 * move, 0).multiply(SIGN);
+    W.multiply(place([0, 0, 0], [1.2 * Math.sin(t * 1.1) + 2 * move * Math.sin(step * 2), 0, 1.6 * Math.sin(t * 1.4) + 4 * move * Math.sin(step)]));
+    W.decompose(this.sign.position, this.sign.quaternion, this.sign.scale);
+    this.put(this.right, W.clone().multiply(m1.makeTranslation(0, 0.1, 0)).multiply(undo.pole));
+    this.put(this.left, W.multiply(m1.makeTranslation(0, 0.38, 0)).multiply(undo.poleLeft));
   }
 }

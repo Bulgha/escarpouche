@@ -9,6 +9,7 @@ import { CONFIG } from './config.js';
 import { CHARACTERS } from './characters.js';
 import { hasModel } from './models.js';
 import { buildAvatar, animateAvatar, setAvatarWeapon, setAvatarWeaponVisible, playShot } from './avatar.js';
+import { filament } from './fx/icons.js';
 
 export class RemotePlayer {
   constructor(scene, id, characterKey, weapon = 'slingshot') {
@@ -35,6 +36,7 @@ export class RemotePlayer {
     this.parts = buildAvatar(characterKey, this.weapon);
     this.group.add(this.parts.root);
     if (this.marker) this.group.add(this.marker);
+    if (this.sign) this.setSign(this.sign);
   }
 
   setWeapon(weapon) {
@@ -57,7 +59,27 @@ export class RemotePlayer {
       if (end) { end.visible = false; setTimeout(() => { end.visible = true; }, 450); }
     }
   }
-  weaponBack() { setAvatarWeaponVisible(this.parts, this.pose !== 'tied'); }
+  weaponBack() { setAvatarWeaponVisible(this.parts, this.pose !== 'tied' && !this.sign); }
+
+  // Pancarte tenue à deux mains (Manifestation de Mael), ou null quand il la baisse et reprend son arme
+  setSign(sign) {
+    if (this.sign !== sign) this.sign?.removeFromParent();
+    this.sign = sign;
+    if (sign) this.parts.root.add(sign);
+    if (this.parts.grip) this.parts.grip.sign = sign;
+    this.weaponBack();
+  }
+
+  // Ce que font ses mains : holding, tug (écharpe de Victor), shaking (Tremblement de Gilles)
+  setHands(state) { if (this.parts.grip) Object.assign(this.parts.grip, state); }
+
+  // Main gauche (d'où part l'écharpe), dans la salle
+  leftHand() {
+    const hand = this.parts.root.getObjectByName('hand_L');
+    if (!hand) return null;
+    hand.updateWorldMatrix(true, false);
+    return hand.localToWorld(new THREE.Vector3(0, 0.05, -0.02));
+  }
 
   // Attitude imposée par une capacité : 'tied' (ligoté), 'asleep' (endormi), 'frozen' (figé) ou null
   setPose(pose) {
@@ -69,11 +91,10 @@ export class RemotePlayer {
 
   // Petit repère au-dessus de la tête, à la couleur de l'équipe (2c2, 3c3), ou null pour l'enlever
   setMarker(color) {
-    if (this.marker) { this.group.remove(this.marker); this.marker = null; }
+    if (this.marker) { this.group.remove(this.marker); this.marker.material.dispose(); this.marker = null; }
     if (color == null) return;
-    this.marker = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.2, 4).rotateX(Math.PI),
-      new THREE.MeshBasicMaterial({ color }));
-    this.marker.position.y = 2.15;
+    this.marker = filament('team', { color: new THREE.Color(color).getStyle(), height: 0.26, through: false });
+    this.marker.position.y = 2.12;
     this.group.add(this.marker);
   }
 
@@ -109,7 +130,7 @@ export class RemotePlayer {
     // Le modèle animé vient de finir de charger : on remplace la forme simple
     if (this.parts.simple && hasModel(this.character)) this.buildAvatar(this.character);
     setAvatarWeapon(this.parts, this.weapon); // … et son arme aussi
-    if (this.marker) this.marker.rotation.y += dt * 2;
+    if (this.marker) this.marker.position.y = 2.12 + Math.sin(performance.now() / 420) * 0.025;
 
     const b = this.buffer;
     if (b.length === 0) return;

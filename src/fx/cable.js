@@ -129,8 +129,9 @@ export class Ribbon {
     this.mesh.frustumCulled = false;
   }
 
-  // curl(i) : creux du tissu en travers (m) · uvScale : mètres de tissu par motif · from : décalage du motif
-  draw(points, wide, { curl = () => 0, uvScale = 0.25, from = 0 } = {}) {
+  // curl(i) : creux du tissu en travers (m) · shrink(i) : largeur, de 0 à 1 (tissu tendu ou froissé)
+  // uvScale : mètres de tissu par motif · from : décalage du motif
+  draw(points, wide, { curl = () => 0, shrink = () => 1, uvScale = 0.25, from = 0 } = {}) {
     const P = this.position.array, N = this.normal.array, U = this.uv.array, W = this.across + 1;
     let along = from;
     for (let i = 0; i < this.count; i++) {
@@ -138,13 +139,12 @@ export class Ribbon {
       m.copy(wide(i)).addScaledVector(t, -m.dot(t)).normalize();
       n.crossVectors(m, t);
       if (i) along += points[i].distanceTo(points[i - 1]);
-      const c = curl(i);
+      const c = curl(i), half = (this.width / 2) * shrink(i), o = points[i];
       for (let j = 0; j < W; j++) {
-        const s = (j / this.across) * 2 - 1, k = (i * W + j) * 3, lift = c * (1 - s * s), lean = (2 * c * s) / (this.width / 2);
-        for (const [q, axis] of ['x', 'y', 'z'].entries()) {
-          P[k + q] = points[i][axis] + m[axis] * s * (this.width / 2) + n[axis] * lift;
-          N[k + q] = n[axis] + m[axis] * lean;
-        }
+        const s = (j / this.across) * 2 - 1, k = (i * W + j) * 3, lift = c * (1 - s * s), lean = (2 * c * s) / half;
+        P[k] = o.x + m.x * s * half + n.x * lift; N[k] = n.x + m.x * lean;
+        P[k + 1] = o.y + m.y * s * half + n.y * lift; N[k + 1] = n.y + m.y * lean;
+        P[k + 2] = o.z + m.z * s * half + n.z * lift; N[k + 2] = n.z + m.z * lean;
         U[(i * W + j) * 2] = ((s * this.width) / 2) / uvScale + 0.5;
         U[(i * W + j) * 2 + 1] = along / uvScale;
       }

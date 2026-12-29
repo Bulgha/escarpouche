@@ -22,12 +22,17 @@ export function hand(position, fingers, palm) {
 const pa = new THREE.Vector3(), pb = new THREE.Vector3(), qa = new THREE.Quaternion(), qb = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1);
 export const mix = (a, b, k) => new THREE.Matrix4().compose(
   pa.setFromMatrixPosition(a).lerp(pb.setFromMatrixPosition(b), k), qa.setFromRotationMatrix(a).slerp(qb.setFromRotationMatrix(b), k), one);
+// La même place pour l'autre main, comme dans un miroir
+const FLIP = new THREE.Matrix4().makeScale(-1, 1, 1);
+export const mirror = (m) => FLIP.clone().multiply(m).multiply(FLIP);
 const damp = (from, to, speed, dt) => from + (to - from) * (1 - Math.exp(-speed * dt));
 const smooth = (k) => k * k * (3 - 2 * k);
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
 export const HOLD = {
   slingshot: hold([0, 0.03, -0.088], [0, 20, -90]),
+  pole: hold([0, 0.034, -0.09], [0, 12, -90]),           // manche de la pancarte, main droite…
+  poleLeft: mirror(hold([0, 0.034, -0.09], [0, 12, -90])), // … et main gauche
   pouch: hold([-0.0465, 0.031, -0.097], [0, 0, 180]),    // main gauche, au-dessus, pouce à droite
   blowgun: hold([0, 0.026, -0.09], [0, -90, 0]),         // paume vers le haut, pouce vers l'avant
   blowgunLeft: hold([0, 0.026, -0.09], [0, 90, 0]),
@@ -361,4 +366,73 @@ class CoaxRig extends Rig {
   }
 }
 
-export const RIGS = { slingshot: SlingshotRig, blowgun: BlowgunRig, boomerang: BoomerangRig, capacitor: CapacitorRig, coax: CoaxRig };
+// ---------- Pancarte de Mael : tenue à deux mains, penchée en avant ; on en voit le bas en haut de l'image ----------
+const POLE = [[0.14, -0.35, -0.44], [-32, 3, 5.5]]; // bas du manche
+class SignRig extends Rig {
+  build() {
+    // Mael en voit le dos : le carton écrit sur une seule ligne, en bas, pour qu'il la lise
+    const sign = this.add('Pancarte'), text = this.add('PancarteVue');
+    if (!sign) return false;
+    sign.rotation.y = text.rotation.y = Math.PI;
+    text.position.set(0, 1, 0.0045);
+    this.sway = new THREE.Vector2();
+    return true;
+  }
+
+  update(dt, { speed = 0 }) {
+    const { left, right } = this.view, t = this.view.time, walk = Math.min(1, speed / 2);
+    // Le panneau est lourd : il se balance, et oscille à chaque pas
+    this.sway.x = damp(this.sway.x, 1.1 * Math.sin(t * 1.3) + 3.2 * walk * Math.sin(t * 5.2), 6, dt);
+    this.sway.y = damp(this.sway.y, 0.9 * Math.sin(t * 0.9 + 1) + 1.6 * walk * Math.sin(t * 10.4), 6, dt);
+    const [at, [rx, ry, rz]] = POLE, W = place(at, [rx + this.sway.y, ry, rz + this.sway.x]);
+    this.put(this.group, W);
+    this.grab(right, W, 'pole', place([0, 0.045, 0], [0, 0, 0]));
+    this.grab(left, W, 'poleLeft', place([0, 0.225, 0], [0, 0, 0]));
+    right.toward('rod', 1);
+    left.toward('rod', 1);
+  }
+}
+
+// ---------- Hugues désigne un élève : bras tendu, l'index vers le milieu de l'image ----------
+const POINT = hand([0.115, -0.135, -0.44], [-0.17, 0.13, -1], [-0.75, -0.65, 0]);
+class PointRig extends Rig {
+  build() { return true; }
+
+  update(dt) {
+    const { right, left } = this.view, t = this.view.time;
+    left.root.visible = false;
+    this.put(right.root, tmpM.makeTranslation(0.004 * Math.sin(t * 1.4), 0.005 * Math.sin(t * 2.1 + 1), 0).multiply(POINT));
+    right.toward('point', 1);
+  }
+}
+
+// ---------- Main gauche qui lance (bouteille de Julien, écharpe de Victor), par-dessus ce que fait l'arme ----------
+export const TOWING = mirror(hand([0.2, -0.17, -0.45], [-0.25, 0.22, -1], [-1, -0.35, 0])); // elle tient l'écharpe
+export class LeftThrow {
+  constructor(view) {
+    this.view = view;
+    this.since = 9;  // secondes depuis le lancer
+    this.hold = 0;   // 1 : l'écharpe est encore dans la main
+    this.tug = 0;    // 1 : le bras tire
+    this.fist = new THREE.Vector3(-0.19, -0.16, -0.5); // creux de la main (repère de la caméra) : l'écharpe en part
+  }
+
+  update(dt, { holding = false, tug = false }) {
+    this.since += dt;
+    this.hold = damp(this.hold, holding ? 1 : 0, holding ? 22 : 9, dt);
+    this.tug = damp(this.tug, tug ? 1 : 0, 14, dt);
+    if (this.since > 0.85 && this.hold < 0.02) return;
+    const { left } = this.view, t = this.since, rest = left.root.visible
+      ? new THREE.Matrix4().compose(left.root.position, left.root.quaternion, one) : mirror(AWAY);
+    const thrown = mirror(throwing(mirror(rest), Math.min(t, 0.34)));
+    const free = mix(thrown, rest, smooth(clamp01((t - 0.34) / 0.45)));
+    const W = mix(free, TOWING, smooth(this.hold)).premultiply(tmpM.makeTranslation(-0.02 * this.tug, -0.03 * this.tug, 0.1 * this.tug));
+    this.put(left.root, W);
+    this.fist.set(0, 0.03, -0.09).applyMatrix4(W);
+    left.toward(this.hold > 0.3 ? 'rod' : 'open', 1 - Math.exp(-30 * dt));
+  }
+
+  put(o, m) { m.decompose(o.position, o.quaternion, o.scale); o.visible = true; }
+}
+
+export const RIGS = { slingshot: SlingshotRig, blowgun: BlowgunRig, boomerang: BoomerangRig, capacitor: CapacitorRig, coax: CoaxRig, sign: SignRig, point: PointRig };

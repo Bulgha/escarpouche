@@ -339,7 +339,10 @@ class EndOfClass {
     for (const p of this.pliers) p.dispose();
     this.pliers = [];
     this.chair = new Chair(this.scene);
-    if (character) this.body = new SelfBody(this.scene, character, 'tied');
+    if (character) {
+      this.body = new SelfBody(this.scene, character);
+      this.chair.own = true;
+    }
   }
 
   // group : avatar de l'élève · player : l'élève est le joueur local
@@ -348,7 +351,7 @@ class EndOfClass {
     else if (player) this.feet.copy(player.position);
     for (const p of this.pliers) p.update(dt, this.feet);
     if (!this.chair) return;
-    const yaw = player ? player.yaw : group?.rotation.y ?? 0, back = player ? 0.02 : 0;
+    const yaw = player ? player.yaw : group?.rotation.y ?? 0, back = player ? 0.15 : 0; // on se voit les genoux et les pieds
     this.chair.group.visible = player ? true : !!group?.visible;
     this.chair.group.position.copy(this.feet).add(new THREE.Vector3(Math.sin(yaw) * back, 0, Math.cos(yaw) * back));
     this.chair.group.rotation.y = yaw;
@@ -513,6 +516,7 @@ class Chair {
     this.scene = scene;
     this.time = 0;
     this.left = Infinity; // secondes avant de disparaître, une fois l'élève détaché
+    this.own = false;     // l'élève est le joueur local : corde ajustée au corps qu'il se voit (fx/selfBody.js)
     this.group = new THREE.Group();
     this.seat = prop('Chaise') ?? simpleChair();
     this.rope = prop('Corde') ?? simpleRope();
@@ -540,9 +544,9 @@ class Chair {
     seat.position.z = slide * 0.7 - 0.02;
     seat.scale.set(1, 0.9, 1);
     rope.visible = t > 0.1;
-    rope.position.set(pull, -0.02 - 0.05 * progress, -0.02);
+    rope.position.set(pull, (this.own ? 0.03 : -0.02) - 0.05 * progress, -0.02);
     rope.rotation.set(0, pull * 2, pull * 1.5);
-    rope.scale.set(1.04 * slack, 0.92, 0.97 * slack);
+    rope.scale.set((this.own ? 0.985 : 1.04) * slack, this.own ? 0.8 : 0.92, 0.97 * slack);
     return true;
   }
 
