@@ -37,12 +37,11 @@ function wavePoint(z, part, time, length, out) {
   return out.set(x, THREE.MathUtils.lerp(TERMINAL[1], AXIS, open) + (part ? 0 : AMPLITUDE[0] * s), -(G.size[2] / 2 + z));
 }
 
+const PIECES = 220; // morceaux d'un ruban
 const SIGNAL_VERTEX = /* glsl */`
-  attribute vec4 aAt; // place le long du signal (0 à 1), bord (-1 ou 1), composante, filament
-  varying float vThread;
+  attribute vec4 aAt; // place le long du signal (0 à 1), bord (-1 ou 1), composante, ruban (0 : filament, 1 : filament plus fin, 2 : halo)
   uniform float uTime, uLength, uFront, uStart;
-  varying float vAcross, vAlong, vFar, vCut;
-  const float HALF = 0.15;
+  varying float vRibbon, vEdge, vAcross, vAlong, vFar, vCut;
   float hash(float n) { return fract(sin(n * 91.3458) * 47453.5453); }
   float noise(float x) { float i = floor(x), f = fract(x); return mix(hash(i), hash(i + 1.0), f * f * (3.0 - 2.0 * f)) - 0.5; }
   // Le filament se tord sans cesse, sans à-coup : on glisse d'un tirage au hasard au suivant
@@ -51,22 +50,31 @@ const SIGNAL_VERTEX = /* glsl */`
     return mix(noise(z + hash(i + seed) * 400.0), noise(z + hash(i + 1.0 + seed) * 400.0), f * f * (3.0 - 2.0 * f));
   }
   vec3 path(float z) {
+    float thin = step(0.5, aAt.w), calm = step(1.5, aAt.w); // le halo suit l'onde sans se tordre
     float open = smoothstep(0.0, 1.3, z), s = sin(z * ${WAVE.toFixed(2)} - uTime * ${SPEED.toFixed(1)}) * open, side = aAt.z * 2.0 - 1.0;
     vec3 p = vec3(aAt.z * s * ${AMPLITUDE[1].toFixed(2)} + ${TERMINAL[0].toFixed(3)} * side * (1.0 - open),
       mix(${TERMINAL[1].toFixed(3)}, ${AXIS.toFixed(2)}, open) + (1.0 - aAt.z) * s * ${AMPLITUDE[0].toFixed(2)}, -(uStart + z));
-    float seed = aAt.z * 7.0 + aAt.w * 31.0, wild = (0.035 + 0.09 * aAt.w) * smoothstep(0.0, 0.5, z);
+    float seed = aAt.z * 7.0 + thin * 31.0, wild = (0.035 + 0.09 * thin) * (1.0 - calm) * smoothstep(0.0, 0.5, z);
     p.x += (shiver(z * 3.1, seed) + 0.45 * shiver(z * 11.0, seed + 3.0)) * wild * 2.0;
     p.y += (shiver(z * 2.7, seed + 11.0) + 0.45 * shiver(z * 12.0, seed + 5.0)) * wild * 2.0;
     return p;
   }
+  vec3 at(float z) { return (modelMatrix * vec4(path(z), 1.0)).xyz; }
   void main() {
-    float z = aAt.x * uLength;
-    vec3 centre = (modelMatrix * vec4(path(z), 1.0)).xyz;
-    vec3 along = (modelMatrix * vec4(path(z + 0.02) - path(z - 0.02), 0.0)).xyz;
-    vec3 side = normalize(cross(along, cameraPosition - centre) + vec3(1e-6));
-    vec4 view = viewMatrix * vec4(centre + side * aAt.y * HALF, 1.0);
-    vAcross = aAt.y * HALF;
-    vThread = aAt.w;
+    float z = aAt.x * uLength, piece = uLength / ${PIECES.toFixed(1)};
+    vec3 centre = at(z), eye = normalize(cameraPosition - centre);
+    // Morceaux d'avant et d'après, tels que la caméra les voit
+    vec3 a = centre - at(z - piece), b = at(z + piece) - centre;
+    a -= eye * dot(a, eye);
+    b -= eye * dot(b, eye);
+    float la = length(a) + 1e-5, lb = length(b) + 1e-5, turn = acos(clamp(dot(a, b) / (la * lb), -1.0, 1.0));
+    vec3 side = normalize(cross(a / la + b / lb, eye) + vec3(1e-6));
+    // Dans un virage plus serré que sa largeur, un ruban se replierait sur lui-même : il s'amincit
+    float wide = min(aAt.w > 1.5 ? 0.15 : 0.07, 0.5 * (la + lb) / max(turn, 1e-3));
+    vec4 view = viewMatrix * vec4(centre + side * aAt.y * wide, 1.0);
+    vEdge = aAt.y;
+    vAcross = aAt.y * wide;
+    vRibbon = aAt.w;
     vAlong = z;
     vCut = uFront - z;
     vFar = -view.z;
@@ -74,15 +82,15 @@ const SIGNAL_VERTEX = /* glsl */`
   }`;
 const SIGNAL_FRAGMENT = /* glsl */`
   uniform float uTime, uFade;
-  varying float vAcross, vAlong, vFar, vCut, vThread;
+  varying float vRibbon, vEdge, vAcross, vAlong, vFar, vCut;
   ${SHINE}
   void main() {
     if (vCut < 0.0) discard;
     float d = abs(vAcross), beat = 0.72 + 0.28 * sin(vAlong * 5.0 - uTime * 31.0) * sin(vAlong * 1.7 + uTime * 9.0);
-    float core = exp(-d * d * 14000.0), glow = exp(-d * 62.0), halo = max(0.0, 1.0 - d / 0.15);
-    vec3 c = vec3(0.92, 0.95, 1.0) * core * 1.5 + vec3(0.3, 0.46, 1.0) * glow * 0.95 + vec3(0.13, 0.2, 0.8) * halo * halo * 0.34;
-    float front = exp(-vCut * 1.6) * 1.5;
-    gl_FragColor = vec4(shine(c * (beat + front) * uFade * (1.0 - 0.6 * vThread) * smoothstep(0.1, 0.8, vFar)), 0.0);
+    float halo = max(0.0, 1.0 - d / 0.15), front = exp(-vCut * 1.6) * 1.5;
+    vec3 c = vRibbon > 1.5 ? vec3(0.13, 0.2, 0.8) * halo * halo * 0.48
+      : (vec3(0.92, 0.95, 1.0) * exp(-d * d * 14000.0) * 1.5 + vec3(0.3, 0.46, 1.0) * exp(-d * 62.0) * 0.95) * (1.0 - 0.6 * vRibbon);
+    gl_FragColor = vec4(shine(c * (beat + front) * uFade * smoothstep(1.0, 0.5, abs(vEdge)) * smoothstep(0.1, 0.8, vFar)), 0.0);
   }`;
 
 // Air ionisé autour du signal (deux voiles croisés) et lueur au sol qui montre la zone dangereuse
@@ -117,14 +125,14 @@ const ADDED = {
   blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
 };
 
-// Rubans du signal : 2 composantes, chacune faite d'un filament principal et d'un plus fin, plus nerveux
+// Rubans du signal : 2 composantes, chacune faite d'un filament, d'un autre plus fin et plus nerveux, et d'un halo
 function makeSignal(uniforms) {
-  const at = [], index = [], N = 150;
-  for (const [part, thread] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-    for (let i = 0; i <= N; i++) {
-      const p = at.length / 4;
-      at.push(i / N, -1, part, thread, i / N, 1, part, thread);
-      if (i < N) index.push(p, p + 1, p + 2, p + 1, p + 3, p + 2);
+  const at = [], index = [];
+  for (const [part, ribbon] of [[0, 2], [1, 2], [0, 0], [1, 0], [0, 1], [1, 1]]) {
+    for (let i = 0; i <= PIECES; i++) {
+      const p = at.length / 4, z = i / PIECES;
+      at.push(z, -1, part, ribbon, z, 1, part, ribbon);
+      if (i < PIECES) index.push(p, p + 1, p + 2, p + 1, p + 3, p + 2);
     }
   }
   const g = new THREE.BufferGeometry();
