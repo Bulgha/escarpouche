@@ -11,6 +11,7 @@ export const CONFIG = {
     ledge: 0.4,            // en sautant contre un meuble bas, on monte dessus s'il manque moins de 40 cm…
     maxClimb: 1.5,         // …mais jamais sur les meubles de plus de 1,5 m (armoires, étagères)
     eyeHeight: 1.6,        // hauteur des yeux (m)
+    seated: 0.3,           // assis (ligoté à une chaise) : la vue descend de 30 cm
     radius: 0.35,          // rayon de collision (m)
     height: 1.8,
     mouseSensitivity: 0.0022,

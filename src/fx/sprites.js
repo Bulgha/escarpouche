@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { fxImage } from './props.js';
 import { lights } from './lights.js';
 import { collide } from './physics.js';
+import { SHINE } from './environment.js';
 
 export const GLOW = 0, STREAK = 1, VAPOR = 2, FIREBALL = 3, DROP = 4;
 export const FX_LAYER = 1; // couche des effets transparents : ils ne comptent pas dans l'image des distances
@@ -74,9 +75,7 @@ const FRAGMENT = /* glsl */`
     c.rgb = pow(c.rgb, vec3(1.0 / 0.7));
     return c;
   }
-  // Le mélange se fait sur l'image déjà convertie pour l'écran : fumée et lumière sont converties à part
-  vec3 screen(vec3 c) { return linearToOutputTexel(vec4(c, 1.0)).rgb; }
-  vec3 shine(vec3 c) { return screen(vec3(0.5)).r > 0.6 ? c : pow(c, vec3(2.2)); }
+  ${SHINE}
   // Couleur du feu selon sa chaleur : rouge sombre, orange, puis jaune pâle, sans jamais saturer d'un coup
   vec3 fire(float b) { return 1.0 - exp(-vec3(1.0, 0.22, 0.032) * pow(max(b, 0.0), 1.55) * 8.5); }
 
@@ -248,6 +247,11 @@ class Sprites {
   }
 
   clear() { this.list.length = 0; }
+
+  // Le souffle d'une explosion chasse la fumée qui était là
+  blow(pos, radius) {
+    for (const p of this.list) if (p.kind === VAPOR && p.pos.distanceTo(pos) < radius) p.age = p.life;
+  }
 }
 
 export const sprites = new Sprites();

@@ -16,10 +16,16 @@ import { room } from '../map.js';
 import { sfx } from '../audio.js';
 import { effects } from '../effects.js';
 import { sameTeam } from '../teams.js';
+import { hasProp, prop, tint } from '../fx/props.js';
+import { Glow, flat } from '../fx/glow.js';
+import { debris } from '../fx/debris.js';
+import { decals } from '../fx/decals.js';
 import { now, forward, rightOf, lerpAngle, mat, moveBody, disposeTree } from './common.js';
 
 const G = CONFIG.characters.gaspouille;
 const KID_SEND_RATE = 15; // envois de la position des enfants par seconde
+const COCKTAIL = 0x57b8ea; // couleur de ce qu'il y a dans le verre
+const UP = new THREE.Vector3(0, 1, 0);
 const tmp = new THREE.Vector3();
 
 export class GaspouilleAbilities {
@@ -27,6 +33,7 @@ export class GaspouilleAbilities {
     this.ctx = ctx;
     this.glasses = new Map(); // gid → Glass
     this.kids = new Map();    // identifiant → Kid
+    this.running = [];        // enfants touchés, qui s'enfuient
     this.counter = 0;
     this.sendTimer = 0;
   }
@@ -59,6 +66,15 @@ export class GaspouilleAbilities {
     this.kids.delete(id);
   }
 
+  // Touché : il lâche des bouts de sucette et part en courant ; rappelé (15 s) : il disparaît
+  sendAway(id) {
+    const k = this.kids.get(id);
+    if (!k) return;
+    this.kids.delete(id);
+    k.flee();
+    this.running.push(k);
+  }
+
   // Hôte : fait partir les enfants adverses touchés par une attaque de zone (générateur, frappe, pipi…)
   // test(pieds) → true si l'enfant dont les pieds sont là est touché
   hitKids(attacker, test) {
@@ -88,7 +104,7 @@ export class GaspouilleAbilities {
       case 'ghbTrigger': {
         const g = this.glasses.get(msg.gid);
         if (g) {
-          effects.cloud(g.pos.clone().setY(g.pos.y + 0.1), 0.35);
+          g.shatter();
           sfx.play('glassBreak', g.pos.clone());
         }
         this.removeGlass(msg.gid);
@@ -99,7 +115,7 @@ export class GaspouilleAbilities {
         this.removeKid(msg.kid);
         this.kids.set(msg.kid, new Kid(ctx.scene, msg.id, at, msg.yaw));
         sfx.play('kid', at);
-        effects.cloud(at.clone().setY(at.y + 0.6), 0.35);
+        effects.cloud(at.clone().setY(at.y + 0.55), 0.6);
         break;
       case 'kidState':
         if (ctx.isAuthority()) break; // l'hôte les fait déjà bouger lui-même
@@ -108,10 +124,10 @@ export class GaspouilleAbilities {
       case 'kidHit': {
         const k = this.kids.get(msg.kid);
         if (k) {
-          effects.cloud(k.pos.clone().setY(k.pos.y + 0.6), 0.35);
+          debris.throw('shard', k.pos.clone().setY(k.pos.y + 0.8), { count: 14, speed: 3, size: [0.015, 0.05], colors: [0xff4fa0, 0xffffff, 0xff8cc2] });
           sfx.play('pop', k.pos.clone());
         }
-        this.removeKid(msg.kid);
+        this.sendAway(msg.kid);
         // Le tir s'arrête sur l'enfant (le boomerang repart vers son lanceur, le câble revient
         // dans la main, le condensateur explose)
         const p = msg.pid ? ctx.combat.projectiles.get(msg.pid) : null;
@@ -120,7 +136,7 @@ export class GaspouilleAbilities {
       }
       case 'kidEnd': {
         const k = this.kids.get(msg.kid);
-        if (k) effects.cloud(k.pos.clone().setY(k.pos.y + 0.6), 0.35);
+        if (k) effects.cloud(k.pos.clone().setY(k.pos.y + 0.55), 0.6);
         this.removeKid(msg.kid);
         break;
       }
@@ -163,40 +179,91 @@ export class GaspouilleAbilities {
       }
     }
     for (const k of this.kids.values()) k.update(dt, ctx.isAuthority());
+    this.running = this.running.filter((k) => {
+      if (k.run(dt, ctx.colliders)) return true;
+      effects.cloud(k.pos.clone().setY(k.pos.y + 0.55), 0.6);
+      k.dispose();
+      return false;
+    });
   }
 
   reset() {
     for (const gid of [...this.glasses.keys()]) this.removeGlass(gid);
     for (const id of [...this.kids.keys()]) this.removeKid(id);
+    for (const k of this.running) k.dispose();
+    this.running = [];
   }
 }
 
 // ---------------- Le verre ----------------
+// Un grand verre avec sa paille et ses glaçons, 2,5 fois plus gros qu'un vrai : bien visible par terre
 class Glass {
   constructor(scene, owner, pos) {
-    this.scene = scene;
-    this.owner = owner;
-    this.pos = pos.clone();
-    this.time = 0;
+    Object.assign(this, { scene, owner, pos: pos.clone(), time: 0, bubbleIn: 0, lean: 0.14, turn: Math.random() * 6.28 });
     this.group = new THREE.Group();
     this.group.position.copy(pos);
-    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.058, 0.17, 12, 1, true),
-      new THREE.MeshStandardMaterial({ color: 0xe8f7ff, transparent: true, opacity: 0.35, roughness: 0.1, side: THREE.DoubleSide, depthWrite: false }));
-    glass.position.y = 0.085;
-    this.liquid = new THREE.Mesh(new THREE.CylinderGeometry(0.067, 0.056, 0.11, 12),
-      new THREE.MeshStandardMaterial({ color: 0x8fd3ff, transparent: true, opacity: 0.8, emissive: 0x0b3a55 }));
-    this.liquid.position.y = 0.058;
-    const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.26, 5), mat(0xff5fa2));
-    straw.position.set(0.03, 0.15, 0);
-    straw.rotation.z = -0.3;
-    this.group.add(this.liquid, glass, straw);
-    this.group.scale.setScalar(G.ghb.size); // verre géant, bien visible par terre
+    this.dress();
+    // Lumière qui traverse le liquide et danse sur le sol
+    this.shine = new Glow(flat(0.42), COCKTAIL, `
+      vec2 p = vUv * 2.0 - 1.0;
+      float r = length(p), w = sin(p.x * 11.0 + uTime * 1.3 + sin(p.y * 9.0 - uTime)) * sin(p.y * 10.0 - uTime * 0.9 + sin(p.x * 7.0));
+      return (1.0 - smoothstep(0.15, 0.95, r)) * (0.3 + 0.5 * pow(1.0 - abs(w), 6.0));`, { cover: 0.35 });
+    this.shine.position.y = 0.012;
+    this.group.add(this.shine);
     scene.add(this.group);
+  }
+
+  dress() {
+    if (this.body) { this.body.removeFromParent(); disposeTree(this.body); }
+    this.real = hasProp('Verre');
+    this.body = new THREE.Group();
+    this.drink = new THREE.Group(); // liquide et glaçons, qui balancent quand on pose le verre
+    if (this.real) {
+      const liquid = prop('Liquide');
+      tint(liquid, 'MLiquide', COCKTAIL);
+      this.drink.add(liquid, prop('Glacons'));
+      this.body.add(this.drink, prop('Paille'), prop('Verre'));
+      this.body.children.at(-1).traverse((o) => { o.renderOrder = 3; }); // le verre par-dessus ce qu'il contient
+    } else {
+      const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.03, 0.16, 12, 1, true).translate(0, 0.08, 0),
+        new THREE.MeshStandardMaterial({ color: 0xe8f7ff, transparent: true, opacity: 0.35, roughness: 0.1, side: THREE.DoubleSide, depthWrite: false }));
+      this.drink.add(new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.029, 0.1, 12).translate(0, 0.06, 0),
+        new THREE.MeshStandardMaterial({ color: COCKTAIL, transparent: true, opacity: 0.8 })));
+      const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, 0.2, 5), mat(0xff5fa2));
+      straw.position.set(0.015, 0.11, 0);
+      straw.rotation.z = -0.2;
+      this.body.add(this.drink, glass, straw);
+    }
+    this.body.scale.setScalar(G.ghb.size);
+    this.body.rotation.y = this.turn;
+    this.group.add(this.body);
   }
 
   update(dt) {
     this.time += dt;
-    this.liquid.material.emissiveIntensity = 0.6 + 0.4 * Math.sin(this.time * 4); // petit reflet qui scintille
+    if (!this.real && hasProp('Verre')) this.dress();
+    // Posé un peu vite : le verre se balance, le liquide encore un moment après lui
+    const t = this.time, rock = Math.exp(-t * 7) * Math.sin(t * 24) * 0.12, slosh = Math.exp(-t * 1.7) * Math.sin(t * 13) * this.lean;
+    this.body.position.y = Math.max(0, 0.18 - t * 2.2);
+    this.body.rotation.z = rock;
+    this.drink.rotation.set(slosh * 0.5, 0, slosh);
+    this.shine.time = t;
+    this.shine.fade = Math.min(1, t * 3);
+    this.bubbleIn -= dt;
+    if (this.bubbleIn > 0) return;
+    this.bubbleIn = 0.12 + Math.random() * 0.5; // une bulle monte et crève à la surface
+    const a = Math.random() * 6.28, r = Math.random() * 0.055;
+    effects.bubble(this.pos.clone().add(new THREE.Vector3(Math.cos(a) * r, 0.06, Math.sin(a) * r)), 0.2);
+  }
+
+  // Un adversaire a marché dessus : éclats, glaçons, flaque
+  shatter() {
+    const p = this.pos.clone().setY(this.pos.y + 0.14), floor = this.pos.clone().setY(this.pos.y + 0.002);
+    debris.throw('shard', p, { count: 34, speed: 2.8, size: [0.018, 0.075], colors: [0xdff1f6, 0xf4fbff, 0xc6e4ec], spread: 0.9 });
+    debris.throw('chunk', p, { count: 5, speed: 1.9, size: [0.045, 0.06], colors: [0xe6f3fa], spread: 0.7, bounce: 0.2 });
+    debris.throw('chunk', p, { count: 2, speed: 2.4, size: [0.16, 0.2], colors: [0xff4f96, 0xffffff], slim: 0.09, spread: 0.6 });
+    effects.drops(p, { count: 46, speed: 3.1, color: COCKTAIL, size: 0.011, opacity: 0.7, spread: 0.85, onHit: (at, axis) => axis === 'y+' && Math.random() < 0.3 && decals.puddle(at, UP, 0.05 + Math.random() * 0.09, { color: COCKTAIL, opacity: 0.4, spread: 0.12 }) });
+    decals.puddle(floor, UP, 1.25, { color: COCKTAIL, opacity: 0.45, life: 11, spread: 0.6 });
   }
 
   dispose() {
@@ -344,6 +411,25 @@ class Kid {
     root.position.x += now() < this.frozenUntil ? Math.sin(this.age * 60) * 0.01 : 0;
   }
 
+  // Touché : il sursaute, fait demi-tour et détale (chez chacun de la même façon, sans rien demander à l'hôte)
+  flee() {
+    this.away = 0;
+    this.netPos.copy(this.pos);
+    this.swing = this.shownSwing;
+    this.vel.set(0, 3.2, 0);
+    this.escape = forward(this.yaw).negate();
+  }
+
+  run(dt, colliders) {
+    this.away += dt;
+    if (this.away > 0.22) { this.vel.x = this.escape.x * 6.5; this.vel.z = this.escape.z * 6.5; }
+    moveBody(this.pos, this.vel, G.kid.radius, G.kid.height, colliders, dt, CONFIG.player.gravity);
+    this.yaw = lerpAngle(this.yaw, Math.atan2(-this.escape.x, -this.escape.z), 1 - Math.exp(-14 * dt));
+    this.update(dt, true);
+    this.avatar.leftArm.rotation.x = this.avatar.rightArm.rotation.x = 2.7 + 0.35 * Math.sin(this.away * 32); // les bras en l'air
+    return this.away < 1.1;
+  }
+
   dispose() {
     this.scene.remove(this.avatar.root);
     disposeTree(this.avatar.root);
@@ -396,12 +482,10 @@ function buildKid(owner) {
   };
   const leftArm = makeArm(-1);  // l'enfant regarde vers -z : sa droite est du côté +x
   const rightArm = makeArm(1);
-  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.36, 5), mat(0xf4f4f4));
-  stick.position.y = -0.5;
-  const candy = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.04, 16).rotateX(Math.PI / 2),
-    new THREE.MeshStandardMaterial({ map: getLollipopTexture(), roughness: 0.4 }));
-  candy.position.y = -0.74;
-  rightArm.add(stick, candy);
+  const lollipop = prop('Sucette') ?? simpleLollipop();
+  lollipop.rotation.x = Math.PI; // la main tient le bout du bâton
+  lollipop.position.y = -0.74;
+  rightArm.add(lollipop);
   rightArm.rotation.x = 0.9;
 
   root.traverse((m) => { if (m.isMesh) m.castShadow = true; });
@@ -430,9 +514,16 @@ function getKidFace() {
   return kidFace;
 }
 
-let lollipop = null;
+function simpleLollipop() {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.04, 16).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ map: getLollipopTexture(), roughness: 0.4 })),
+    new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.36, 5).translate(0, -0.24, 0), mat(0xf4f4f4)));
+  return g;
+}
+
+let spiral = null;
 function getLollipopTexture() {
-  if (lollipop) return lollipop;
+  if (spiral) return spiral;
   const c = document.createElement('canvas');
   c.width = c.height = 128;
   const g = c.getContext('2d');
@@ -447,7 +538,7 @@ function getLollipopTexture() {
     g.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r);
   }
   g.stroke();
-  lollipop = new THREE.CanvasTexture(c);
-  lollipop.colorSpace = THREE.SRGBColorSpace;
-  return lollipop;
+  spiral = new THREE.CanvasTexture(c);
+  spiral.colorSpace = THREE.SRGBColorSpace;
+  return spiral;
 }

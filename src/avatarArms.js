@@ -144,7 +144,8 @@ export class AvatarArms {
     this.left = new Arm(parts, -1);
     this.since = 9;   // secondes depuis le dernier tir
     this.gesture = 9; // … depuis le dernier geste de la main gauche (bouteille, écharpe, élève désigné…)
-    this.pose = null; // 'tied' (ligoté), 'hanging' (endormi, photo des menus) ou null
+    this.pose = null; // 'tied' (ligoté), 'asleep' (endormi), 'hanging' (photo des menus), 'frozen' (figé) ou null
+    this.time = 0;
     // Du repère d'une main (doigts vers -z, paume vers +y) à celui de l'os (doigts vers +y, paume vers -z)
     this.bone = new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(0, -1, 0));
     this.unbone = this.bone.clone().invert().premultiply(m1.makeTranslation(0, 0, this.shape.fingers - FIRST_PERSON));
@@ -162,17 +163,19 @@ export class AvatarArms {
 
   // Comment le buste accompagne le geste : rotation (vers la gauche) en radians
   get twist() {
+    if (this.pose === 'tied') return Math.sin(this.time * 15) * 0.13 * Math.max(0, Math.sin(this.time * 2.3)); // il se débat
     const swing = (t) => (t < 0.09 ? smooth(t / 0.09) : 1 - smooth(clamp01((t - 0.12) / 0.4)));
     return (this.thrown ? 0.34 * swing(this.since) : 0) - 0.34 * swing(this.gesture);
   }
 
   // weapon : { type, item } (l'arme tenue) · pitch : visée haut/bas · step : phase du pas · move : 0 à l'arrêt, 1 en marche
   update(dt, { type, item }, pitch, step, move) {
+    this.time += dt;
     this.since += dt;
     this.gesture += dt;
     this.thrown = type === 'boomerang' || type === 'capacitor';
     const t = this.since;
-    if (this.pose) {
+    if (this.pose && this.pose !== 'frozen') {
       const right = (this.pose === 'tied' ? TIED : HANGING).clone(), left = mirror(right);
       this.put(this.right, right.premultiply(m1.makeTranslation(0, EYES, 0)));
       this.put(this.left, left.premultiply(m1.makeTranslation(0, EYES, 0)));

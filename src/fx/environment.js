@@ -7,6 +7,12 @@
 import * as THREE from 'three';
 import { room } from '../map.js';
 
+// Les transparences se mélangent sur l'image déjà convertie pour l'écran : une matière (screen) est convertie elle aussi,
+// alors qu'une lumière qui s'ajoute (shine) est laissée telle quelle, sinon le moindre reflet serait éblouissant.
+export const SHINE = /* glsl */`
+  vec3 screen(vec3 c) { return linearToOutputTexel(vec4(c, 1.0)).rgb; }
+  vec3 shine(vec3 c) { return screen(vec3(0.5)).r > 0.6 ? c : pow(c, vec3(2.2)); }`;
+
 const materials = new Set();  // matières qui reflètent la salle
 const maps = new Map();       // nom de la salle → image prête pour la carte graphique
 let renderer = null, current = null, realImage = null;
@@ -31,6 +37,7 @@ export function reflective(material, strength = 1) {
 // Verre et liquides (GLASSY) : la transparence n'efface pas les reflets
 function specularOnly(shader) {
   shader.fragmentShader = shader.fragmentShader
+    .replace('void main() {', `#ifdef GLASSY\n${SHINE}\n#endif\nvoid main() {`)
     .replace('#include <lights_fragment_maps>', `
       #if defined(RE_IndirectSpecular) && defined(USE_ENVMAP)
         radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness);
@@ -41,7 +48,7 @@ function specularOnly(shader) {
       #endif`)
     .replace('#include <premultiplied_alpha_fragment>', `
       #ifdef GLASSY
-        gl_FragColor.rgb = gl_FragColor.rgb * gl_FragColor.a + linearToOutputTexel(vec4(totalSpecular, 1.0)).rgb * min(1.0, gl_FragColor.a * 12.0);
+        gl_FragColor.rgb = gl_FragColor.rgb * gl_FragColor.a + shine(min(totalSpecular, 1.0)) * min(1.0, gl_FragColor.a * 12.0);
       #endif`);
 }
 

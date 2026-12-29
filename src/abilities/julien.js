@@ -4,7 +4,7 @@
 //     Chaque adversaire touché perd 8 PV toutes les 0,25 s. Julien ne peut pas tirer pendant ce temps.
 // E - Jägerbomb : il lance une bouteille de Jäger qui éclate en touchant le sol (ou un meuble).
 //     Les adversaires à moins de 4 m sont bourrés pendant 3 s :
-//     leur écran clignote (lumières de soirée) et leur souris est inversée (gauche-droite et haut-bas).
+//     ils voient double, l'image tangue, et leur souris est inversée (gauche-droite et haut-bas).
 //
 // Messages : peeStart {}   peeStop {}
 //            jagerThrow { o:[x,y,z], v:[x,y,z] }   (tous font voler la bouteille de la même façon)
@@ -17,17 +17,26 @@ import { room } from '../map.js';
 import { sfx } from '../audio.js';
 import { effects } from '../effects.js';
 import { sameTeam } from '../teams.js';
+import { hasProp, prop } from '../fx/props.js';
+import { debris } from '../fx/debris.js';
+import { decals } from '../fx/decals.js';
+import { surfaceAt } from '../fx/surfaces.js';
+import { sprites, VAPOR } from '../fx/sprites.js';
+import { Glow, flat } from '../fx/glow.js';
+import { Jet } from '../fx/jet.js';
 import { forward, rightOf, disposeTree } from './common.js';
 
 const J = CONFIG.characters.julien;
 const KID = CONFIG.characters.gaspouille.kid;
 const GRAVITY = 9.8;
+const UP = new THREE.Vector3(0, 1, 0);
 const round = (v, n = 3) => v.toArray().map((x) => +x.toFixed(n));
 
 export class JulienAbilities {
   constructor(ctx) {
     this.ctx = ctx;
     this.streams = new Map(); // id du joueur → PeeStream
+    this.falling = [];        // jets coupés, dont la fin retombe encore
     this.bottles = [];        // bouteilles de Jäger en vol (ou qui viennent d'éclater)
   }
 
@@ -70,8 +79,20 @@ export class JulienAbilities {
   endStream(id) {
     const s = this.streams.get(id);
     if (!s) return;
-    s.dispose();
+    s.stop();
     this.streams.delete(id);
+    this.falling.push(s);
+  }
+
+  // Joueurs et enfants que le jet peut toucher (tous sauf Julien) : il s'arrête sur eux
+  bodies(owner) {
+    const { combat, gaspouille } = this.ctx;
+    const list = [...gaspouille.kids.values()].map((k) => ({ feet: k.pos, r: KID.radius, h: KID.height }));
+    for (const id of combat.allPlayerIds()) {
+      const feet = id !== owner && combat.alive.get(id) !== false && combat.positionOf(id);
+      if (feet) list.push({ feet, r: 0.27, h: CONFIG.combat.hitHeight });
+    }
+    return list;
   }
 
   // ---------------- Jägerbomb ----------------
@@ -107,7 +128,7 @@ export class JulienAbilities {
     switch (msg.a) {
       case 'peeStart':
         this.endStream(msg.id);
-        this.streams.set(msg.id, new PeeStream(ctx.scene, msg.id));
+        this.streams.set(msg.id, new PeeStream(ctx.scene, msg.id, msg.id === ctx.myId));
         break;
       case 'peeStop':
         this.endStream(msg.id);
@@ -136,9 +157,15 @@ export class JulienAbilities {
       // Julien figé (tiers temps) ou endormi (GHB) : le jet s'arrête
       if (id === ctx.myId && !ctx.canMove()) { ctx.broadcast({ t: 'ability', a: 'peeStop' }); continue; }
       const aim = this.aimOf(id);
-      s.update(dt, aim, ctx.colliders);
+      s.update(dt, aim, ctx.colliders, this.bodies(id));
       if (ctx.isAuthority() && ctx.canAct()) s.damageTick(dt, aim, ctx);
     }
+    this.falling = this.falling.filter((s) => {
+      s.update(dt, null, ctx.colliders, this.bodies(s.owner));
+      if (s.jet.flying) return true;
+      s.dispose();
+      return false;
+    });
     // Bouteilles de Jäger : chacun les fait voler pareil ; quand l'une éclate, l'hôte dit qui est bourré
     this.bottles = this.bottles.filter((b) => {
       const alive = b.update(dt);
@@ -153,16 +180,19 @@ export class JulienAbilities {
 
   reset() {
     for (const id of [...this.streams.keys()]) this.endStream(id);
+    for (const s of this.falling) s.dispose();
+    this.falling = [];
     for (const b of this.bottles) b.dispose();
     this.bottles = [];
   }
 }
 
 // ---------------- La bouteille de Jäger ----------------
-// Bouteille carrée vert foncé, étiquette orange. Son vol est calculé d'avance, à pas fixes :
+// Bouteille carrée en verre vert foncé, étiquette orange. Son vol est calculé d'avance, à pas fixes :
 // tous les joueurs obtiennent exactement le même trajet et le même point d'éclatement.
 const STEP = 1 / 120;
 const BOTTLE_SCALE = 1.6; // un peu plus grande qu'une vraie, pour bien la voir voler
+const LIQUEUR = 0x5e2a10, GREEN_GLASS = [0x1c4a2b, 0x2a6a3e, 0x123420];
 let labelTexture = null;
 function getLabelTexture() {
   if (labelTexture) return labelTexture;
@@ -185,6 +215,14 @@ function getLabelTexture() {
 }
 
 function makeBottle() {
+  const root = new THREE.Group();
+  root.scale.setScalar(BOTTLE_SCALE);
+  root.add(hasProp('Bouteille') ? prop('Bouteille') : simpleBottle());
+  return root;
+}
+
+// Forme simple, tant que le modèle n'est pas chargé
+function simpleBottle() {
   const group = new THREE.Group();
   const glass = new THREE.MeshStandardMaterial({ color: 0x1d4a26, roughness: 0.25, metalness: 0.1, flatShading: true });
   const body = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.15, 0.09), glass);
@@ -203,10 +241,7 @@ function makeBottle() {
   group.add(body, shoulder, neck, cap, label);
   // Centrée sur son milieu (elle tourne autour de ce point en volant)
   group.children.forEach((m) => { m.position.y -= 0.13; });
-  const root = new THREE.Group();
-  root.add(group);
-  root.scale.setScalar(BOTTLE_SCALE);
-  return root;
+  return group;
 }
 
 // Trajet de la bouteille jusqu'au sol, un meuble, un mur ou le plafond
@@ -243,6 +278,7 @@ class JagerBottle {
     this.flight = (this.path.length - 1) * STEP;
     const last = this.path[this.path.length - 1];
     this.impact = new THREE.Vector3(last.x, groundBelow(last, colliders), last.z);
+    this.heading = last.clone().sub(this.path.at(-2) ?? o.clone().sub(v)); // direction à l'arrivée
     this.broken = false;
     this.justBroke = false;
     this.mesh = makeBottle();
@@ -265,121 +301,111 @@ class JagerBottle {
       if (this.time >= this.flight) this.shatter();
       return true;
     }
-    // Après l'éclatement : la zone s'élargit puis s'efface, la flaque sèche en 4 s
+    // Après l'éclatement : le bord de la zone s'élargit puis s'efface
     const t = this.time - this.flight;
-    const grow = Math.min(1, t / 0.25);
-    this.zone.scale.setScalar(0.25 + 0.75 * grow);
-    this.zone.children.forEach((m, j) => { m.material.opacity = (j ? 0.9 : 0.25) * Math.max(0, 1 - t / 0.9); });
-    this.puddle.material.opacity = 0.8 * Math.max(0, 1 - Math.max(0, t - 2) / 2);
-    return t < 4;
+    this.zone.time = t;
+    this.zone.fade = Math.max(0, 1 - t / 1.6);
+    return t < 1.6;
   }
 
+  // Éclats de verre et d'étiquette, gerbe de liqueur, flaque, et vapeurs d'alcool jusqu'au bord de la zone
   shatter() {
     this.broken = this.justBroke = true;
     this.scene.remove(this.mesh);
-    const p = this.mesh.position.clone();
-    // Éclats de verre vert, bouts d'étiquette, gerbe de liqueur brune
-    effects.cloud(p, 0.35);
-    effects.cloud(p, 0.35);
-    effects.cloud(p, 0.35);
-    const ground = this.impact.y + 0.015;
-    this.puddle = new THREE.Mesh(new THREE.CircleGeometry(0.8, 20).rotateX(-Math.PI / 2),
-      new THREE.MeshBasicMaterial({ color: 0x4a1d0c, transparent: true, opacity: 0.8, depthWrite: false }));
-    this.puddle.position.set(this.impact.x, ground, this.impact.z);
-    // La zone (4 m) où les adversaires sont bourrés, visible un court instant
+    const { point, normal } = surfaceAt(this.mesh.position, this.heading);
+    const p = point.clone().addScaledVector(normal, 0.06), wall = normal.y < 0.5;
+    const out = this.heading.clone().normalize().reflect(normal).lerp(normal, 0.6).normalize();
+    debris.throw('shard', p, { count: 46, speed: 5, size: [0.018, 0.085], colors: GREEN_GLASS, dir: out, spread: 0.95, rest: 11 });
+    debris.throw('strip', p, { count: 5, speed: 3, size: [0.03, 0.06], colors: [0xf08a34, 0xe8761c], dir: out, spread: 0.9 });
+    debris.throw('chunk', p, { count: 1, speed: 4, size: [0.05, 0.055], colors: [0xf07a1a], dir: out, spread: 0.6, rest: 12 });
+    effects.drops(p, {
+      count: 110, speed: 5, dir: out, spread: 0.95, color: LIQUEUR, size: 0.013, opacity: 0.85, stretch: 0.03,
+      onHit: (at, axis) => axis === 'y+' && Math.random() < 0.35 && decals.puddle(at, UP, 0.06 + Math.random() * 0.16, { color: LIQUEUR, opacity: 0.75, life: 9, spread: 0.12 }),
+    });
+    effects.puff(p, { count: 5, tint: 0xc9a27c, size: 0.16, grow: 0.7, life: 0.7, opacity: 0.4, vel: out.clone().multiplyScalar(1.4), rise: 0.1, spread: 0.12, frames: [8, 60] });
+    if (wall) decals.puddle(point, normal, 1.1, { color: LIQUEUR, opacity: 0.8, life: 9, spread: 0.18 });
+    const floor = this.impact.clone().setY(this.impact.y + 0.003);
+    decals.puddle(floor, UP, wall ? 1 : 1.9, { color: LIQUEUR, opacity: 0.85, life: 9, spread: wall ? 1.4 : 0.55 });
+    // Vapeurs qui courent au ras du sol
     const R = J.jagerbomb.radius;
-    const zmat = (color, opacity) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide });
-    this.zone = new THREE.Group();
-    this.zone.add(new THREE.Mesh(new THREE.CircleGeometry(R, 40).rotateX(-Math.PI / 2), zmat(0x6fbf3a, 0.25)));
-    this.zone.add(new THREE.Mesh(new THREE.RingGeometry(R - 0.15, R, 40).rotateX(-Math.PI / 2), zmat(0xf07a1a, 0.9)));
-    this.zone.position.set(this.impact.x, ground + 0.01, this.impact.z);
-    this.scene.add(this.puddle, this.zone);
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * 6.283 + Math.random() * 0.2, d = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
+      sprites.add({
+        kind: VAPOR, pos: floor.clone().addScaledVector(d, 0.3).setY(floor.y + 0.12 + Math.random() * 0.2), vel: d.multiplyScalar(R * (1.6 + Math.random() * 1.5)), drag: 2.6, color: 0xd8b48e,
+        size: 0.22, grow: 0.55, life: 1.3 + Math.random() * 0.7, opacity: 0.26, frames: [10, 62], spin: Math.random() - 0.5, fadeIn: 0.1, ease: (k) => 1 - (1 - k) ** 1.6,
+      });
+    }
+    // Bord de la zone où les adversaires sont bourrés : un liseré qui s'élargit
+    this.zone = new Glow(flat(R + 0.1), 0xffab5e, `
+      float r = length(vUv * 2.0 - 1.0) * ${((R + 0.1) / R).toFixed(4)}, edge = 1.0 - pow(1.0 - min(1.0, uTime / 0.45), 3.0);
+      return exp(-pow((r - edge) * 90.0, 2.0)) * 0.42 + smoothstep(edge - 0.3, edge, r) * step(r, edge) * 0.1;`, { cover: 0.45 });
+    this.zone.position.set(floor.x, floor.y + 0.012, floor.z);
+    this.scene.add(this.zone);
     sfx.play('jagerBreak', p);
   }
 
   dispose() {
     this.scene.remove(this.mesh);
     disposeTree(this.mesh); // (la texture de l'étiquette est partagée : on la garde)
-    if (this.puddle) { this.scene.remove(this.puddle, this.zone); disposeTree(this.puddle); disposeTree(this.zone); }
+    if (this.zone) { this.scene.remove(this.zone); disposeTree(this.zone); }
   }
 }
 
 // ---------------- Le jet ----------------
-// Des gouttes jaunes lancées en arc, qui retombent avec la gravité et font des flaques.
-const MAX_DROPS = 420;
-const DROP_GEO = new THREE.IcosahedronGeometry(0.035, 0);
-const PUDDLE_GEO = new THREE.CircleGeometry(0.28, 12).rotateX(-Math.PI / 2);
+// Un filet continu (fx/jet.js) qui se casse en gouttes, éclabousse ce qu'il touche et laisse des flaques fumantes.
+const LIQUID = 0xe9c84e;
+const tmp = new THREE.Vector3();
 
 class PeeStream {
-  constructor(scene, owner) {
-    this.scene = scene;
-    this.owner = owner;
-    this.age = 0;
-    this.tickTimer = 0;
-    this.emit = 0;
-    this.lastPuddle = -1;
-    this.drops = [];   // { p, v, life }
-    this.puddles = []; // { mesh, age }
-    this.mesh = new THREE.InstancedMesh(DROP_GEO,
-      new THREE.MeshBasicMaterial({ color: 0xf5d533, transparent: true, opacity: 0.85 }), MAX_DROPS);
-    this.mesh.frustumCulled = false;
-    this.mesh.count = 0;
-    scene.add(this.mesh);
+  constructor(scene, owner, mine) {
+    Object.assign(this, { scene, owner, age: 0, tickTimer: 0, emit: 0, steamIn: 0, splashIn: 0, puddleIn: 0 });
+    this.jet = new Jet(scene, { color: LIQUID, radius: 0.017, opacity: 0.62, near: mine ? 0.62 : 0.1 });
     this.sound = sfx.stream(new THREE.Vector3());
-    this.matrix = new THREE.Matrix4();
   }
 
-  update(dt, aim, colliders) {
+  update(dt, aim, colliders, bodies) {
     this.age += dt;
-    // Nouvelles gouttes (220 par seconde : un gros débit), un peu dispersées
-    if (aim) {
-      this.emit += dt * J.pee.drops;
-      while (this.emit >= 1) {
-        this.emit -= 1;
-        if (this.drops.length >= MAX_DROPS) continue;
-        const v = aim.vel.clone().add(new THREE.Vector3(
-          (Math.random() - 0.5) * 0.35, (Math.random() - 0.5) * 0.35, (Math.random() - 0.5) * 0.35));
-        this.drops.push({ p: aim.origin.clone().addScaledVector(v, Math.random() * dt), v, life: 0 });
-      }
-      this.sound.pos.copy(aim.origin);
+    this.splashIn -= dt;
+    this.puddleIn -= dt;
+    this.jet.update(dt, aim, colliders, bodies, (pos, vel, body) => this.splash(pos, vel, body));
+    if (aim) this.sound?.pos.copy(aim.origin);
+    // Gouttes qui se détachent du filet, un peu dispersées
+    const { slices } = this.jet;
+    this.emit = Math.min(this.emit + dt * J.pee.drops, 24);
+    for (; this.emit >= 1; this.emit--) {
+      const s = slices[Math.floor(Math.random() * slices.length)];
+      if (!s || s.hit || Math.random() > s.age * 2.4) continue;
+      effects.drops(s.pos, { count: 1, speed: 0.5, color: LIQUID, size: 0.008, opacity: 0.75, life: 1, base: s.vel });
     }
-    // Les gouttes volent, tombent, et disparaissent au sol ou contre un meuble
-    this.drops = this.drops.filter((d) => {
-      d.life += dt;
-      d.v.y -= GRAVITY * dt;
-      d.p.addScaledVector(d.v, dt);
-      if (d.p.y <= 0.01) { this.splash(d.p); return false; }
-      if (d.p.y >= room.wallHeight) return false; // le jet s'arrête au plafond
-      return d.life < 2 && !colliders.some((c) => c.containsPoint(d.p));
-    });
-    this.drops.forEach((d, i) => {
-      this.matrix.makeTranslation(d.p.x, d.p.y, d.p.z);
-      this.mesh.setMatrixAt(i, this.matrix);
-    });
-    this.mesh.count = this.drops.length;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    // Les flaques s'effacent en 4 s
-    this.puddles = this.puddles.filter((pd) => {
-      pd.age += dt;
-      pd.mesh.material.opacity = 0.55 * Math.max(0, 1 - pd.age / 4);
-      if (pd.age < 4) return true;
-      this.scene.remove(pd.mesh);
-      pd.mesh.material.dispose();
-      return false;
-    });
+    // Un peu de vapeur le long du jet
+    this.steamIn -= dt;
+    if (this.steamIn > 0 || !slices.length) return;
+    this.steamIn = 0.07;
+    const s = slices[Math.floor(Math.random() * slices.length * 0.7)];
+    if (s && !s.hit) effects.puff(s.pos, { tint: 0xf3efe4, size: 0.07, grow: 0.3, life: 0.8, opacity: 0.13, vel: tmp.copy(s.vel).multiplyScalar(0.12), rise: 0.35, spread: 0.02 });
   }
 
-  // Arrivée au sol : une petite flaque (au plus une toutes les 0,3 s) et des éclaboussures
-  splash(p) {
-    if (this.age - this.lastPuddle < 0.3) return;
-    this.lastPuddle = this.age;
-    const mesh = new THREE.Mesh(PUDDLE_GEO,
-      new THREE.MeshBasicMaterial({ color: 0xe8c62a, transparent: true, opacity: 0.55, depthWrite: false }));
-    mesh.position.set(p.x, 0.012, p.z);
-    mesh.scale.setScalar(0.6 + Math.random() * 0.6);
-    this.scene.add(mesh);
-    this.puddles.push({ mesh, age: 0 });
-    effects.cloud(new THREE.Vector3(p.x, 0.05, p.z), 0.35);
+  // Le jet touche le sol, un meuble ou quelqu'un : éclaboussures, vapeur et, au sol, une flaque
+  splash(pos, vel, body) {
+    if (this.splashIn > 0) return;
+    this.splashIn = 0.03;
+    const back = tmp.copy(vel).normalize().negate();
+    const floor = !body && pos.y < 0.03, at = pos.clone().addScaledVector(back, 0.05);
+    if (floor) at.setY(0.02);
+    effects.drops(at, { count: 4, speed: 1.9, dir: floor ? UP : back, spread: 0.9, color: LIQUID, size: 0.007, opacity: 0.75, life: 0.5 });
+    if (this.puddleIn > 0) return;
+    this.puddleIn = 0.16;
+    effects.puff(at, { tint: 0xf3efe4, size: 0.11, grow: 0.42, life: 1, opacity: 0.2, rise: 0.55, spread: 0.04 });
+    if (body) return;
+    const s = floor ? { point: at.setY(0.002), normal: UP } : surfaceAt(pos, vel);
+    decals.puddle(s.point, s.normal, 0.35 + Math.random() * 0.4, { color: LIQUID, opacity: 0.6, life: 5, spread: 0.4 });
+  }
+
+  // Plus rien ne sort ; ce qui est en l'air retombe
+  stop() {
+    this.sound?.stop();
+    this.sound = null;
+    this.emit = -1e9;
   }
 
   // Hôte uniquement : toutes les 0,25 s, blesse les adversaires qui se trouvent sur le trajet du jet
@@ -402,11 +428,8 @@ class PeeStream {
   }
 
   dispose() {
-    this.scene.remove(this.mesh);
-    this.mesh.material.dispose();
-    this.mesh.dispose(); // (la forme des gouttes est partagée : on la garde)
-    for (const pd of this.puddles) { this.scene.remove(pd.mesh); pd.mesh.material.dispose(); }
-    this.sound.stop();
+    this.sound?.stop();
+    this.jet.dispose();
   }
 }
 

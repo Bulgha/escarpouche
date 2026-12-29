@@ -57,7 +57,15 @@ export class RemotePlayer {
       if (end) { end.visible = false; setTimeout(() => { end.visible = true; }, 450); }
     }
   }
-  weaponBack() { setAvatarWeaponVisible(this.parts, true); }
+  weaponBack() { setAvatarWeaponVisible(this.parts, this.pose !== 'tied'); }
+
+  // Attitude imposée par une capacité : 'tied' (ligoté), 'asleep' (endormi), 'frozen' (figé) ou null
+  setPose(pose) {
+    if (this.parts.grip) this.parts.grip.pose = pose;
+    if (pose === this.pose) return;
+    this.pose = pose;
+    this.weaponBack();
+  }
 
   // Petit repère au-dessus de la tête, à la couleur de l'équipe (2c2, 3c3), ou null pour l'enlever
   setMarker(color) {

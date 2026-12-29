@@ -17,14 +17,16 @@
 //            plierPick { target, i }   classOver { target }   tied { target }   untied { target }
 //            envoyés par l'élève désigné lui-même (c'est lui qui sait où il est et combien il clique) ;
 //            pour le mannequin du mode entraînement, c'est le jeu lui-même qui s'en charge.
-// Le Générateur (capacité A de Hugues) est dans abilities.js.
+// Le Générateur (capacité A de Hugues) est dans generator.js.
 
 import * as THREE from 'three';
 import { CONFIG } from '../config.js';
 import { room } from '../map.js';
 import { sfx } from '../audio.js';
 import { effects } from '../effects.js';
-import { getModel } from '../models.js';
+import { hasProp, prop } from '../fx/props.js';
+import { SelfBody } from '../fx/selfBody.js';
+import { Glow, SHAFT, flat, upright, faceCamera } from '../fx/glow.js';
 import { TEAM_INFO, teamOf } from '../teams.js';
 import { nameOf } from '../names.js';
 import { now, mat, disposeTree } from './common.js';
@@ -33,13 +35,14 @@ const E = CONFIG.characters.hugues.endOfClass;
 const MAX_AIM = 60;        // portée de la visée pour désigner (m) : toute la salle
 const SIGHT_HEIGHTS = [0.3, 0.95, 1.6]; // pieds, corps, tête : un joueur à moitié caché compte s'il en montre un
 const PLIER_LENGTH = 0.45; // pinces bien plus grandes que des vraies, pour les voir par terre
-const GLOW = 0xffd23f;     // surbrillance du joueur visé par Hugues
+const WARM = 0xffcb8c;     // projecteur sur le joueur visé par Hugues
+const CEILING = 3.9;
 
-// Couleur des pinces d'un élève : celle de son équipe (jaune s'il n'a pas d'équipe)
+// Couleur des pinces d'un élève : celle de son équipe (orangée s'il n'a pas d'équipe)
 const PLIER_WORDS = { A: 'bleues', B: 'rouges' };
 function plierColors(id) {
   const team = teamOf(id), info = TEAM_INFO[team];
-  return info ? { color: info.color, team, word: PLIER_WORDS[team] } : { color: GLOW, team: null, word: '' };
+  return info ? { color: info.color, team, word: PLIER_WORDS[team] } : { color: WARM, team: null, word: '' };
 }
 
 export class HuguesAbilities {
@@ -50,6 +53,7 @@ export class HuguesAbilities {
     this.highlight = null;     // surbrillance posée sur le joueur visé
     this.holdFire = false;     // clic (désignation, détachement) encore enfoncé : on ne tire pas
     this.sessions = new Map(); // id de l'élève désigné → EndOfClass
+    this.leaving = [];         // chaises et cordes d'élèves détachés, pas encore disparues
   }
 
   // ---------------- Hugues : désigner un élève ----------------
@@ -117,14 +121,14 @@ export class HuguesAbilities {
     return best;
   }
 
-  // Surbrillance (halo jaune + anneau au sol) sur le joueur visé, ou nulle part
+  // Surbrillance (un projecteur, du plafond jusqu'à ses pieds) sur le joueur visé, ou nulle part
   setHighlight(id) {
     const r = id ? this.ctx.remotes.get(id) : null;
     if (!r) { this.highlight?.removeFromParent(); return; }
     if (!this.highlight) this.highlight = makeHighlight();
     if (this.highlight.parent !== r.group) r.group.add(this.highlight);
-    const k = 0.5 + 0.5 * Math.sin(now() * 8);
-    this.highlight.children[0].material.opacity = 0.3 + 0.2 * k;
+    this.highlight.position.y = -r.group.position.y;
+    this.highlight.userData.cone.time = now() % 1000;
   }
 
   // ---------------- Élève désigné ----------------
@@ -203,7 +207,7 @@ export class HuguesAbilities {
       case 'tied': {
         const s = this.sessions.get(msg.target);
         if (!s || s.state === 'tied') return;
-        s.tie(!me); // la chaise est dessinée chez les autres (pas devant ses propres yeux)
+        s.tie(me ? ctx.character : null); // l'élève lui-même voit son corps et les cordes en baissant les yeux
         ctx.hideIcon(msg.target, 'task');
         if (!me) ctx.showIcon(msg.target, 'tied', E.maxTied + 2);
         sfx.play('tied', where());
@@ -212,6 +216,7 @@ export class HuguesAbilities {
       }
       case 'untied':
         if (!this.sessions.has(msg.target)) return;
+        this.leaving.push(this.sessions.get(msg.target).release());
         this.endSession(msg.target);
         sfx.play('untied', where());
         if (me) { this.holdFire = true; ctx.ui.banner('Libéré !', 1200); }
@@ -229,9 +234,12 @@ export class HuguesAbilities {
       // Élève parti ou éliminé : on range tout
       if ((id !== ctx.myId && !ctx.remotes.has(id)) || ctx.combat.alive.get(id) === false ||
           (id === ctx.myId && !ctx.player.alive)) { this.endSession(id); continue; }
-      s.update(dt, ctx.remotes.get(id)?.group);
+      if (id === ctx.myId) s.update(dt, null, ctx.player);
+      else s.update(dt, ctx.remotes.get(id)?.group);
       if (this.decides(id)) this.drive(s, id === ctx.myId ? clicks : 0, dt);
     }
+    ctx.player.seated = this.isTied(ctx.myId);
+    this.leaving = this.leaving.filter((l) => l.update(dt));
     this.updateHud();
   }
 
@@ -259,6 +267,9 @@ export class HuguesAbilities {
     this.cancelChoice('');
     this.holdFire = false;
     for (const id of [...this.sessions.keys()]) this.endSession(id);
+    for (const l of this.leaving) l.dispose();
+    this.leaving = [];
+    this.ctx.player.seated = false;
     this.updateHud();
   }
 }
@@ -306,9 +317,10 @@ class EndOfClass {
     this.pliers = spots.map(([x, z]) => new FloorPliers(scene, x, z, mine, this.colors.color));
     this.left = this.pliers.length;
     this.chair = null;
+    this.body = null;             // son propre corps, chez l'élève ligoté
     this.progress = 0;            // ligoté : 0 → 1 pour se détacher (chez l'élève seulement)
     this.tiedAt = 0;
-    this.time = 0;
+    this.feet = new THREE.Vector3();
   }
 
   pick(i) {
@@ -319,184 +331,249 @@ class EndOfClass {
     return true;
   }
 
-  tie(showChair) {
+  // character : le personnage de l'élève si c'est le joueur local (il voit son corps), sinon null
+  tie(character) {
     this.state = 'tied';
     this.tiedAt = now();
     this.progress = 0;
     for (const p of this.pliers) p.dispose();
     this.pliers = [];
-    if (showChair) {
-      this.chair = makeChair();
-      this.scene.add(this.chair);
-    }
+    this.chair = new Chair(this.scene);
+    if (character) this.body = new SelfBody(this.scene, character, 'tied');
   }
 
-  // group : avatar de l'élève (la chaise le suit)
-  update(dt, group) {
-    this.time += dt;
-    if (this.state === 'collect') for (const p of this.pliers) p.update(this.time);
-    if (this.chair) {
-      this.chair.visible = !!group?.visible;
-      if (group) {
-        this.chair.position.copy(group.position);
-        this.chair.rotation.y = group.rotation.y;
-      }
-    }
+  // group : avatar de l'élève · player : l'élève est le joueur local
+  update(dt, group, player = null) {
+    if (group) this.feet.copy(group.position);
+    else if (player) this.feet.copy(player.position);
+    for (const p of this.pliers) p.update(dt, this.feet);
+    if (!this.chair) return;
+    const yaw = player ? player.yaw : group?.rotation.y ?? 0, back = player ? 0.02 : 0;
+    this.chair.group.visible = player ? true : !!group?.visible;
+    this.chair.group.position.copy(this.feet).add(new THREE.Vector3(Math.sin(yaw) * back, 0, Math.cos(yaw) * back));
+    this.chair.group.rotation.y = yaw;
+    this.chair.update(dt, this.progress);
+    this.body?.update(dt, player, back);
+  }
+
+  // Détaché : la corde tombe et la chaise reste là un instant
+  release() {
+    const chair = this.chair;
+    this.chair = null;
+    chair.release();
+    return chair;
   }
 
   dispose() {
     for (const p of this.pliers) p.dispose();
-    if (this.chair) { this.scene.remove(this.chair); disposeTree(this.chair); }
+    this.chair?.dispose();
+    this.body?.dispose();
   }
 }
 
-// ---------------- Une pince posée par terre, en surbrillance ----------------
-// Modèle public/models/pince.glb s'il existe, sinon une pince brucelles toute simple
-// (deux branches fines reliées à l'arrière, ouvertes à l'avant, poignées de couleur).
-// Elle brille à la couleur de l'équipe de l'élève (`color`).
-// Renvoie { root, glowing : matières qui clignotent, own : matières à jeter avec elle (modèle .glb) }.
+// ---------------- Une pince posée par terre ----------------
+// Pince brucelles en inox (public/models/capacites.glb), avec une gaine de la couleur de l'équipe de l'élève
+// sur chaque branche ; sinon, deux branches toutes simples.
+let sleeves = null;
 function makePliers(color) {
-  const model = getModel('pince', PLIER_LENGTH);
-  if (model) {
-    // Le modèle partage ses formes et ses matières avec les autres pinces : on copie
-    // ses matières pour les teinter de la couleur de l'équipe sans toucher aux autres.
-    const own = [];
-    model.traverse((o) => {
-      if (!o.isMesh) return;
-      const mats = [].concat(o.material).map((m) => {
-        const c = m.clone();
-        if (c.emissive) c.emissive.setHex(color);
-        own.push(c);
-        return c;
-      });
-      o.material = Array.isArray(o.material) ? mats : mats[0];
-    });
-    model.userData.shared = true;
-    return { root: model, glowing: own.filter((m) => m.emissive), own };
-  }
-  const metal = new THREE.MeshStandardMaterial({
-    color: 0xd5d8dd, metalness: 0.5, roughness: 0.3, flatShading: true, emissive: color, emissiveIntensity: 0.4,
-  });
-  const grip = new THREE.MeshStandardMaterial({
-    color, roughness: 0.55, flatShading: true, emissive: color, emissiveIntensity: 0.4,
-  });
-  const g = new THREE.Group();
-  for (const s of [1, -1]) {
-    const pivot = new THREE.Group();
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.018, PLIER_LENGTH), metal);
-    blade.position.z = -PLIER_LENGTH / 2;
-    const tip = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.06, 4).rotateX(-Math.PI / 2), metal);
-    tip.position.z = -PLIER_LENGTH - 0.03;
-    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, PLIER_LENGTH * 0.55), grip);
-    handle.position.z = -PLIER_LENGTH * 0.3;
-    pivot.add(blade, tip, handle);
-    pivot.rotation.y = s * 0.07;
-    g.add(pivot);
-  }
-  const joint = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.025, 0.05), metal);
-  g.add(joint);
-  g.position.z = PLIER_LENGTH / 2; // centrée
   const root = new THREE.Group();
-  root.add(g);
-  return { root, glowing: [metal, grip], own: [] };
+  const sleeve = new THREE.MeshStandardMaterial({ color, roughness: 0.5, emissive: color, emissiveIntensity: 0.35 });
+  const real = prop('Pince');
+  if (!real) {
+    const metal = new THREE.MeshStandardMaterial({ color: 0xd5d8dd, metalness: 0.5, roughness: 0.3, flatShading: true });
+    for (const s of [1, -1]) {
+      const branch = new THREE.Group();
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.018, PLIER_LENGTH).translate(0, 0, -PLIER_LENGTH / 2), metal);
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.03, PLIER_LENGTH * 0.55).translate(0, 0, -PLIER_LENGTH * 0.3), sleeve);
+      branch.add(blade, handle);
+      branch.rotation.y = s * 0.07;
+      root.add(branch);
+    }
+    return root;
+  }
+  const L = 0.14; // longueur de la vraie pince ; les gaines suivent la courbe des branches
+  sleeves ??= [1, -1].map((s) => {
+    const curve = new THREE.CatmullRomCurve3([0.1, 0.2, 0.3, 0.42, 0.54].map((t) => {
+      const x = THREE.MathUtils.lerp(t < 0.45 ? 0.0008 : 0.0062, t < 0.45 ? 0.0062 : 0.001, t < 0.45 ? (t - 0.05) / 0.4 : (t - 0.45) / 0.55);
+      return new THREE.Vector3(s * (x + 0.0012 * Math.sin((Math.PI * (t - 0.05)) / 0.95)), 0, -t * L);
+    }));
+    const g = new THREE.TubeGeometry(curve, 24, 0.00175, 10).scale(1, 3.5, 1);
+    g.userData.shared = true;
+    return g;
+  });
+  for (const g of sleeves) real.add(new THREE.Mesh(g, sleeve));
+  real.scale.setScalar(PLIER_LENGTH / L);
+  real.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+  root.add(real);
+  return root;
 }
+
+// Au sol : un anneau fin (là où on la ramasse) et une lueur au milieu. Au-dessus : un rai de lumière qui se perd
+const RING = `float r = length(vUv * 2.0 - 1.0);
+  float beat = 0.8 + 0.2 * sin(uTime * 5.0);
+  return exp(-abs(r - 0.95) * 70.0) * 0.95 * beat + exp(-abs(r - 0.95) * 16.0) * 0.22 + exp(-r * r * 9.0) * 0.5 + (1.0 - smoothstep(0.0, 0.95, r)) * 0.08;`;
 
 class FloorPliers {
   // xray : visibles à travers les murs (pour l'élève qui doit les trouver)
   // color : couleur de l'équipe de l'élève
   constructor(scene, x, z, xray, color) {
-    this.scene = scene;
-    this.x = x;
-    this.z = z;
-    this.color = color;
+    Object.assign(this, { scene, x, z, color, time: 0, picked: false, gone: 0, bounces: 0 });
     this.pos = new THREE.Vector3(x, 0.15, z);
-    this.picked = false;
+    this.height = 1.1 + Math.random() * 0.5; // elle tombe, rebondit et s'immobilise
+    this.speed = 0;
+    this.spin = (Math.random() - 0.5) * 9;
     this.group = new THREE.Group();
     this.group.position.set(x, 0, z);
-    const { root, glowing, own } = makePliers(color);
-    this.item = root;
-    this.glowing = glowing;
-    this.own = own;
-    const glow = (opacity) => new THREE.MeshBasicMaterial({
-      color, transparent: true, opacity, depthWrite: false, depthTest: !xray, side: THREE.DoubleSide,
-    });
-    // Anneau au sol (zone où on la ramasse) et colonne de lumière, visibles de loin
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(E.pickRadius - 0.1, E.pickRadius, 32).rotateX(-Math.PI / 2), glow(0.8));
-    this.ring.position.y = 0.03;
-    // (mélange normal et non « lumineux » : sur les murs clairs, le bleu et le rouge resteraient pâles)
-    this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.6, 8, 1, true), glow(0.45));
-    this.beam.position.y = 1.3;
-    if (xray) this.ring.renderOrder = this.beam.renderOrder = 15;
-    this.group.add(this.item, this.ring, this.beam);
+    this.dress();
+    this.item.rotation.y = Math.random() * 6.28;
+    this.ring = new Glow(flat(E.pickRadius / 0.95), color, RING, { cover: 0.55, through: xray ? 0.75 : 0 });
+    this.ring.position.y = 0.012;
+    this.shaft = new Glow(upright(0.62, 2.7), color, SHAFT, { cover: 0.62, through: xray ? 0.9 : 0, order: 8 });
+    this.group.add(this.ring, this.shaft);
     scene.add(this.group);
   }
 
-  update(t) {
-    if (this.picked) return;
-    // Elle flotte et tourne doucement au-dessus du sol, en clignotant
-    this.item.rotation.y = t * 1.6;
-    this.item.position.y = 0.12 + Math.sin(t * 4) * 0.04;
-    const k = 0.5 + 0.5 * Math.sin(t * 6);
-    this.ring.material.opacity = 0.45 + 0.45 * k;
-    this.beam.material.opacity = 0.3 + 0.3 * k;
-    for (const m of this.glowing) m.emissiveIntensity = 0.25 + 0.6 * k;
+  dress() {
+    if (this.item) { this.item.removeFromParent(); disposeTree(this.item); }
+    const turn = this.item?.rotation.y ?? 0;
+    this.real = hasProp('Pince');
+    this.item = makePliers(this.color);
+    this.item.rotation.y = turn;
+    this.group.add(this.item);
+  }
+
+  // feet : l'élève (une pince ramassée lui saute dans la main)
+  update(dt, feet) {
+    this.time += dt;
+    if (!this.real && hasProp('Pince')) this.dress();
+    const { item } = this;
+    if (this.picked) {
+      this.gone += dt / 0.24;
+      const k = Math.min(1, this.gone), hand = feet.clone().sub(this.group.position).setY(feet.y + 1.05);
+      item.position.lerpVectors(this.from, hand, k * k);
+      item.rotation.x += dt * 9;
+      item.scale.setScalar(1 - 0.75 * k * k);
+      item.visible = k < 1;
+      this.ring.fade = this.shaft.fade = 1 - k;
+      this.group.visible = k < 1;
+      return;
+    }
+    if (this.bounces < 3) {
+      this.speed -= 9.8 * dt;
+      this.height += this.speed * dt;
+      item.rotation.y += this.spin * dt;
+      item.rotation.x = Math.min(1, this.height * 1.2) * 0.9 * (this.bounces ? 0.4 : 1);
+      if (this.height <= 0.018) {
+        this.height = 0.018;
+        this.speed *= -0.32;
+        this.spin *= 0.45;
+        if (this.bounces === 0) effects.sparks(this.pos.clone().setY(0.03), { count: 3, speed: 1.6, life: 0.2, size: 0.0025 });
+        if (++this.bounces === 3) item.rotation.x = 0;
+      }
+      item.position.y = this.height + Math.abs(Math.sin(item.rotation.x)) * PLIER_LENGTH * 0.5;
+    }
+    this.ring.time = this.shaft.time = this.time;
+    this.ring.fade = this.shaft.fade = Math.min(1, this.time * 2.5);
+    faceCamera(this.shaft, effects.camera);
   }
 
   pick() {
     this.picked = true;
-    this.group.visible = false;
-    effects.cloud(this.pos, 0.35);
-    effects.cloud(this.pos, 0.35);
+    this.from = this.item.position.clone();
+    effects.sparks(this.pos, { count: 7, speed: 2.4, life: 0.3, size: 0.003, color: this.color });
   }
 
   dispose() {
     this.scene.remove(this.group);
-    if (this.item.userData.shared) {
-      // modèle .glb : ses formes sont partagées (gardées), seules ses matières copiées sont jetées
-      this.group.remove(this.item);
-      for (const m of this.own) m.dispose();
-    }
     disposeTree(this.group);
   }
 }
 
-// ---------------- Surbrillance du joueur visé par Hugues ----------------
+// ---------------- Projecteur sur le joueur visé par Hugues ----------------
 function makeHighlight() {
   const g = new THREE.Group();
-  // Coque un peu plus grande que le joueur, vue de l'intérieur : un halo jaune autour de lui
-  const halo = new THREE.Mesh(new THREE.CapsuleGeometry(0.55, 0.9, 4, 12),
-    new THREE.MeshBasicMaterial({ color: GLOW, transparent: true, opacity: 0.4, side: THREE.BackSide, depthWrite: false }));
-  halo.position.y = 1.0;
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.78, 32).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: GLOW, transparent: true, opacity: 0.9, depthWrite: false, side: THREE.DoubleSide }));
-  ring.position.y = 0.03;
-  g.add(halo, ring);
+  // Rai de lumière : clair au milieu, doux sur les bords, plus dense près du plafond ; un peu de poussière y danse
+  const cone = new Glow(new THREE.CylinderGeometry(0.16, 0.78, CEILING, 40, 1, true).translate(0, CEILING / 2, 0), WARM, `
+    float facing = abs(dot(normalize(vSide), normalize(vEye)));
+    float dust = 0.85 + 0.15 * sin(vUv.y * 23.0 + uTime * 1.3 + sin(vUv.x * 25.0 + uTime));
+    return pow(facing, 1.7) * mix(0.1, 0.62, pow(vUv.y, 1.5)) * smoothstep(0.0, 0.08, vUv.y) * dust;`, { cover: 0.25, order: 8 });
+  const pool = new Glow(flat(1.1), WARM, `
+    float r = length(vUv * 2.0 - 1.0);
+    return (1.0 - smoothstep(0.5, 0.86, r)) * 0.55 + exp(-abs(r - 0.76) * 45.0) * 0.6;`, { cover: 0.3 });
+  pool.position.y = 0.014;
+  g.add(cone, pool);
+  g.userData.cone = cone;
   return g;
 }
 
-// ---------------- Chaise (avec les cordes) derrière un élève ligoté ----------------
-function makeChair() {
-  const g = new THREE.Group();
-  const wood = mat(0x8a5a2b);
-  const box = (w, h, d, x, y, z, m = wood) => {
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+// ---------------- Chaise et cordes d'un élève ligoté ----------------
+// Il est assis dessus et regarde vers -z ; la chaise et la corde l'enlacent (voir avatarPosture.js)
+class Chair {
+  constructor(scene) {
+    this.scene = scene;
+    this.time = 0;
+    this.left = Infinity; // secondes avant de disparaître, une fois l'élève détaché
+    this.group = new THREE.Group();
+    this.seat = prop('Chaise') ?? simpleChair();
+    this.rope = prop('Corde') ?? simpleRope();
+    this.group.add(this.seat, this.rope);
+    this.update(0, 0);
+    scene.add(this.group);
+  }
+
+  update(dt, progress = 0) {
+    this.time += dt;
+    const { seat, rope } = this, t = this.time;
+    if (this.left < Infinity) { // détaché : la corde glisse et tombe, la chaise s'efface dans un nuage
+      this.left -= dt;
+      const k = Math.min(1, (0.9 - this.left) / 0.35);
+      rope.position.y = -0.86 * k * k * 0.98;
+      rope.scale.set(1.04 + 0.4 * k, 0.92 * (1 - 0.86 * k), 0.97 + 0.35 * k);
+      if (this.left > 0) return true;
+      effects.cloud(this.group.position.clone().setY(this.group.position.y + 0.45), 0.55);
+      this.dispose();
+      return false;
+    }
+    // La chaise arrive par-derrière, puis la corde se serre d'un coup
+    const slide = Math.max(0, 1 - t / 0.16), tight = 1 - Math.min(1, Math.max(0, t - 0.1) / 0.2);
+    const pull = Math.sin(t * 15) * 0.012 * Math.max(0, Math.sin(t * 2.3)), slack = 1 + 0.9 * tight * tight + 0.1 * progress;
+    seat.position.z = slide * 0.7 - 0.02;
+    seat.scale.set(1, 0.9, 1);
+    rope.visible = t > 0.1;
+    rope.position.set(pull, -0.02 - 0.05 * progress, -0.02);
+    rope.rotation.set(0, pull * 2, pull * 1.5);
+    rope.scale.set(1.04 * slack, 0.92, 0.97 * slack);
+    return true;
+  }
+
+  release() { this.left = 0.9; }
+
+  dispose() {
+    this.scene.remove(this.group);
+    disposeTree(this.group);
+  }
+}
+
+function simpleChair() {
+  const g = new THREE.Group(), wood = mat(0x8a5a2b);
+  const box = (w, h, d, x, y, z) => {
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wood);
     mesh.position.set(x, y, z);
     g.add(mesh);
   };
-  // L'élève regarde vers -z : la chaise est derrière lui
-  box(0.5, 0.06, 0.5, 0, 0.47, 0.2);               // assise
-  for (const x of [-0.21, 0.21]) {
-    for (const z of [-0.01, 0.41]) box(0.05, 0.47, 0.05, x, 0.235, z); // pieds
-  }
-  box(0.05, 0.62, 0.05, -0.21, 0.81, 0.43);        // montants du dossier
-  box(0.05, 0.62, 0.05, 0.21, 0.81, 0.43);
-  box(0.5, 0.2, 0.04, 0, 1.0, 0.43);               // dossier
-  // Cordes enroulées autour de l'élève et du dossier
-  const rope = mat(0xc9a46a);
-  for (const y of [0.95, 1.25]) {
-    const r = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.03, 5, 20), rope);
+  box(0.42, 0.05, 0.42, 0, 0.46, 0.17);                                               // assise
+  for (const x of [-0.18, 0.18]) for (const z of [-0.02, 0.36]) box(0.045, 0.46, 0.045, x, 0.23, z); // pieds
+  for (const x of [-0.18, 0.18]) box(0.045, 0.5, 0.045, x, 0.7, 0.4);                 // montants du dossier
+  box(0.42, 0.18, 0.035, 0, 0.86, 0.4);                                               // dossier
+  return g;
+}
+
+function simpleRope() {
+  const g = new THREE.Group(), rope = mat(0xc9a46a);
+  for (const y of [0.92, 1.2]) {
+    const r = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.025, 5, 20), rope);
     r.rotation.x = Math.PI / 2;
-    r.scale.set(1, 1.35, 1); // ovale : tient aussi le dossier
+    r.scale.set(1, 1.2, 1); // ovale : tient aussi le dossier
     r.position.set(0, y, 0.12);
     g.add(r);
   }

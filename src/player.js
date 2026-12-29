@@ -26,6 +26,8 @@ export class Player {
     this.health = P.maxHealth;
     this.speedFactor = 1; // < 1 : ralenti par une capacité (pancarte de Mael)
     this.climb = 0;       // hauteur que la vue doit encore rattraper après être monté sur un meuble
+    this.seated = false;  // ligoté à une chaise : la vue descend
+    this.low = 0;
     camera.rotation.order = 'YXZ';
     this.respawn(spawn);
   }
@@ -35,7 +37,8 @@ export class Player {
     this.velocity.set(0, 0, 0);
     this.yaw = spawn.yaw;
     this.pitch = 0;
-    this.climb = 0;
+    this.climb = this.low = 0;
+    this.seated = false;
     this.health = P.maxHealth;
     this.alive = true;
   }
@@ -85,7 +88,8 @@ export class Player {
 
     // --- Caméra ---
     this.climb *= Math.exp(-16 * dt); // la vue monte en douceur sur le meuble
-    this.camera.position.set(this.position.x, this.position.y + P.eyeHeight - this.climb, this.position.z);
+    this.low += ((this.seated ? P.seated : 0) - this.low) * (1 - Math.exp(-11 * dt));
+    this.camera.position.set(this.position.x, this.position.y + P.eyeHeight - this.climb - this.low, this.position.z);
     this.camera.rotation.set(this.pitch, this.yaw, 0);
   }
 

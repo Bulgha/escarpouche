@@ -90,14 +90,21 @@ class Effects {
     if (power) lights.flash(pos, { color, power, life: life * 1.6, reach });
   }
 
-  // Gouttes de liquide ; onHit(position, axe) quand l'une touche quelque chose
-  drops(pos, { count = 10, speed = 3, dir = UP, spread = 1, color = 0xdfe8ee, size = 0.008, life = 1.2, opacity = 0.75, onHit = null, stretch = 0.02 } = {}) {
+  // Gouttes de liquide ; base : vitesse commune à toutes ; onHit(position, axe) quand l'une touche quelque chose
+  drops(pos, { count = 10, speed = 3, dir = UP, spread = 1, base = null, color = 0xdfe8ee, size = 0.008, life = 1.2, opacity = 0.75, onHit = null, stretch = 0.02 } = {}) {
     for (let i = 0; i < count; i++) {
+      const vel = around(dir, spread).multiplyScalar(speed * rand(0.3, 1.15));
+      if (base) vel.add(base);
       sprites.add({
-        kind: DROP, pos, vel: around(dir, spread).multiplyScalar(speed * rand(0.3, 1.15)), color, size: size * rand(0.5, 1.5), life, gravity: 9.8,
+        kind: DROP, pos, vel, color, size: size * rand(0.5, 1.5), life, gravity: 9.8,
         opacity, stretch, bounce: 0, onHit: (p, axis) => { p.age = p.life; onHit?.(p.pos, axis); },
       });
     }
+  }
+
+  // Bulle de gaz qui monte dans un verre, sur `height` mètres
+  bubble(pos, height) {
+    sprites.add({ kind: DROP, pos, vel: new THREE.Vector3(0, 0.22, 0), color: 0xffffff, size: rand(0.003, 0.006), life: height / 0.22, opacity: 0.7, stretch: 0 });
   }
 
   // Petit arc électrique entre deux points : une ligne brisée qui ne dure qu'un instant
@@ -168,6 +175,7 @@ class Effects {
   explosion(pos, radius = 3) {
     const H = room.wallHeight, k = radius / 4;
     const centre = new THREE.Vector3(pos.x, H / 2, pos.z);
+    sprites.blow(centre, radius * 0.8);
     // L'animation démarre vite puis la fumée traîne
     sprites.add({
       kind: FIREBALL, pos: centre, width: 4.5 * k * (H / 4), height: H / 2, life: 3.4, color: 0x4a4642, opacity: 1, fire: 1,

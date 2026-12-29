@@ -4,8 +4,7 @@
 // - Le joueur qui utilise une capacité la crée chez lui et prévient les autres ("ability").
 // - Les dégâts des capacités sont décidés par l'hôte, comme pour les armes.
 // - Tout ce qui est posé (générateur, perruque…) disparaît entre deux manches (reset).
-// - Le Générateur de Hugues est dans ce fichier ; Fin de séance (Hugues), Arthur, Gaspouille,
-//   Julien, Mael, Victor et Gilles ont chacun leur fichier dans le dossier abilities/.
+// - Chaque personnage a son fichier dans le dossier abilities/ (deux pour Hugues : generator.js et hugues.js).
 //
 // Message : ability { a, o:[x,y,z], yaw }   a = nom de la capacité
 //
@@ -16,10 +15,9 @@
 
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
-import { getModel } from './models.js';
 import { sfx } from './audio.js';
-import { effects } from './effects.js';
 import { sameTeam } from './teams.js';
+import { Generator } from './abilities/generator.js';
 import { HuguesAbilities } from './abilities/hugues.js';
 import { ArthurAbilities } from './abilities/arthur.js';
 import { GaspouilleAbilities } from './abilities/gaspouille.js';
@@ -36,7 +34,6 @@ const J = CONFIG.characters.julien;
 const M = CONFIG.characters.mael;
 const V = CONFIG.characters.victor;
 const GR = CONFIG.characters.gilles;
-const KID = G.kid;
 
 // Petits panneaux au-dessus des autres joueurs (stops : le mannequin d'entraînement s'arrête)
 const ICONS = {
@@ -192,6 +189,7 @@ export class Abilities {
     }
     for (const m of this.modules) m.update(dt, input);
     this.updateIcons();
+    this.updatePoses();
     this.updateHud();
   }
 
@@ -329,12 +327,19 @@ export class Abilities {
     }
   }
 
+  // Attitude des autres joueurs : ligotés sur leur chaise, endormis debout, figés en plein mouvement
+  updatePoses() {
+    for (const [id, r] of this.remotes) {
+      const has = (kind) => this.icons.has(`${id}:${kind}`);
+      r.setPose(this.hugues.isTied(id) ? 'tied' : has('sleep') ? 'asleep' : has('frozen') ? 'frozen' : null);
+    }
+  }
+
   handleMessage(msg) {
     if (msg.t !== 'ability') return;
     const at = msg.o ? new THREE.Vector3(...msg.o) : null;
     if (msg.a === 'generator') {
       sfx.play('place', at);
-      effects.cloud(at, 0.35);
       this.generators.get(msg.id)?.dispose(); // un seul à la fois par joueur
       this.generators.set(msg.id, new Generator(this.scene, this.colliders, msg.id,
         new THREE.Vector3(...msg.o), msg.yaw));
@@ -366,159 +371,5 @@ export class Abilities {
       }
       return { key: i === 0 ? 'A' : 'E', name: def.name, state, ready: state === 'prêt' };
     }));
-  }
-}
-
-// ---------------- Générateur de tension ----------------
-// Un gros boîtier posé au sol (bloque joueurs et projectiles) qui émet
-// en continu un signal sinusoïdal droit devant lui.
-const loader = new THREE.TextureLoader();
-let frontTexture = null;
-function getFrontTexture() {
-  if (frontTexture) return frontTexture;
-  frontTexture = loader.load('assets/generateur.jpeg');
-  frontTexture.colorSpace = THREE.SRGBColorSpace;
-  // On ne garde que la face avant de l'appareil sur la photo
-  frontTexture.repeat.set(0.395, 0.645);
-  frontTexture.offset.set(0.205, 0.114);
-  return frontTexture;
-}
-
-class Generator {
-  constructor(scene, colliders, owner, pos, yaw) {
-    const G = H.generator;
-    this.scene = scene;
-    this.colliders = colliders;
-    this.owner = owner;
-    this.pos = pos;
-    this.yaw = yaw;
-    this.fwd = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
-    this.right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
-    this.tickTimer = 0;
-    this.time = 0;
-
-    const [w, h, d] = G.size;
-    this.group = new THREE.Group();
-    this.group.position.copy(pos);
-    this.group.rotation.y = yaw;
-
-    // Boîtier : photo de l'appareil sur la face avant (-z local = vers où Hugues regardait)
-    const metal = new THREE.MeshStandardMaterial({ color: 0x9da3a8, metalness: 0.4, roughness: 0.5, flatShading: true });
-    const front = new THREE.MeshStandardMaterial({ map: getFrontTexture() });
-    // Modèle .glb fourni ? Sinon : boîte avec la photo de l'appareil
-    const model = getModel('generator', h, { fitHeight: true });
-    if (model) {
-      model.rotation.y = Math.PI; // l'avant du modèle (+z en général) vers l'avant du générateur (-z)
-      this.group.add(model);
-    } else {
-      const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [metal, metal, metal, metal, metal, front]);
-      body.position.y = h / 2;
-      body.castShadow = body.receiveShadow = true;
-      this.group.add(body);
-    }
-
-    // Collision : le générateur bloque joueurs et projectiles
-    this.collider = new THREE.Box3(
-      new THREE.Vector3(pos.x - w / 2, pos.y, pos.z - d / 2),
-      new THREE.Vector3(pos.x + w / 2, pos.y + h, pos.z + d / 2));
-    colliders.push(this.collider);
-
-    // Longueur du signal : jusqu'au premier mur / meuble haut devant lui
-    this.length = this.measureBeam(colliders);
-
-    // Zone touchée : boîte translucide
-    const zoneGeo = new THREE.BoxGeometry(G.beamWidth, G.beamHeight, this.length);
-    zoneGeo.translate(0, G.beamHeight / 2, -(d / 2 + this.length / 2));
-    this.zone = new THREE.Mesh(zoneGeo, new THREE.MeshBasicMaterial({
-      color: 0x33ff99, transparent: true, opacity: 0.08, depthWrite: false,
-    }));
-    this.group.add(this.zone);
-
-    // Signal sinusoïdal animé (plusieurs courbes)
-    this.waves = [];
-    const N = 120;
-    for (let k = 0; k < 3; k++) {
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
-      const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: k === 0 ? 0x33ff99 : 0x88ffcc }));
-      line.userData = { phase: k * 2.1, height: 0.6 + k * 0.5, amp: 0.25 + k * 0.05 };
-      this.group.add(line);
-      this.waves.push(line);
-    }
-    scene.add(this.group);
-    // Bourdonnement électrique continu, plus fort quand on s'approche
-    this.hum = sfx.hum(pos.clone().setY(1));
-  }
-
-  measureBeam(colliders) {
-    const G = H.generator;
-    const start = this.pos.clone().addScaledVector(this.fwd, G.size[2] / 2 + 0.05);
-    start.y += 1.2; // au-dessus des paillasses : le signal passe par-dessus
-    const ray = new THREE.Ray(start, this.fwd);
-    let best = G.beamRange;
-    const hit = new THREE.Vector3();
-    for (const c of colliders) {
-      if (c === this.collider) continue;
-      if (ray.intersectBox(c, hit)) best = Math.min(best, hit.distanceTo(start));
-    }
-    return Math.max(0.5, best);
-  }
-
-  update(dt) {
-    this.time += dt;
-    const d = H.generator.size[2] / 2;
-    for (const line of this.waves) {
-      const arr = line.geometry.attributes.position.array;
-      const n = arr.length / 3;
-      const { phase, height, amp } = line.userData;
-      for (let i = 0; i < n; i++) {
-        const z = (i / (n - 1)) * this.length;
-        arr[i * 3] = Math.sin(z * 2.5 - this.time * 12 + phase) * amp * 3; // ondule de gauche à droite
-        arr[i * 3 + 1] = height + Math.sin(z * 2.5 - this.time * 12 + phase) * amp;
-        arr[i * 3 + 2] = -(d + z);
-      }
-      line.geometry.attributes.position.needsUpdate = true;
-    }
-    this.zone.material.opacity = 0.06 + 0.04 * Math.sin(this.time * 8);
-  }
-
-  // Distance devant le générateur si `p` (des pieds) est dans le signal, sinon null
-  beamDistance(p, r = CONFIG.combat.hitRadius) {
-    const G = H.generator;
-    const rel = p.clone().sub(this.pos);
-    const along = rel.dot(this.fwd) - G.size[2] / 2;      // distance devant le générateur
-    const side = Math.abs(rel.dot(this.right));           // écart sur le côté
-    if (along < -r || along > this.length + r) return null;
-    if (side > G.beamWidth / 2 + r) return null;
-    if (rel.y > G.beamHeight) return null;
-    return along;
-  }
-
-  // Hôte uniquement : toutes les 0,5 s, blesse les adversaires dans la zone
-  damageTick(dt, combat, abilities) {
-    const G = H.generator;
-    this.tickTimer += dt;
-    if (this.tickTimer < G.tickInterval) return;
-    this.tickTimer -= G.tickInterval;
-
-    for (const id of combat.allPlayerIds()) {
-      if (sameTeam(id, this.owner)) continue; // ni le poseur, ni ses coéquipiers
-      const p = combat.positionOf(id);
-      const along = p ? this.beamDistance(p) : null;
-      if (along === null) continue;
-      // Dégâts : max au contact, min au bout du signal (égaux par défaut)
-      const k = Math.min(1, Math.max(0, along / this.length));
-      const dmg = Math.round(G.damagePerTick + (G.minDamagePerTick - G.damagePerTick) * k);
-      combat.applyDamage(id, dmg, this.owner);
-    }
-    // Les enfants de Gaspouille pris dans le signal repartent
-    abilities.gaspouille.hitKids(this.owner, (p) => this.beamDistance(p, KID.radius) !== null);
-  }
-
-  dispose() {
-    this.scene.remove(this.group);
-    this.hum.stop();
-    const i = this.colliders.indexOf(this.collider);
-    if (i >= 0) this.colliders.splice(i, 1);
   }
 }

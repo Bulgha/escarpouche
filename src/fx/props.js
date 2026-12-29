@@ -18,7 +18,7 @@ const waiting = [];      // fonctions à appeler dès que des objets arrivent
 
 // Matières à finir par le code : le fichier ne sait pas dire « du verre » ou « des cheveux »
 const FINISH = {
-  Cheveux: { alphaTest: 0.42, transparent: false, side: THREE.DoubleSide, alphaToCoverage: true, roughness: 0.62 },
+  Cheveux: { alphaTest: 0.42, transparent: false, depthWrite: true, side: THREE.DoubleSide, alphaToCoverage: true, roughness: 0.62 },
   MVerre: { transparent: true, opacity: 0.2, roughness: 0.04, metalness: 0, depthWrite: false, side: THREE.DoubleSide },
   MGlace: { transparent: true, opacity: 0.42, roughness: 0.08, metalness: 0, depthWrite: false },
   MLiquide: { transparent: true, opacity: 0.8, roughness: 0.06, metalness: 0 },

@@ -3,13 +3,15 @@
 // - Si le modèle animé du personnage est chargé (public/models/*.glb, fait avec Blender) :
 //   il joue "Repos" ou "Marche" selon la vitesse, le buste et la tête suivent la visée.
 // - Sinon (chargement en cours, fichier absent) : forme low-poly dessinée par le code.
-// Dans les deux cas, les bras tiennent l'arme et font les gestes de tir (avatarArms.js).
+// Dans les deux cas, les bras tiennent l'arme et font les gestes de tir (avatarArms.js), et une capacité
+// peut imposer une attitude : assis et ligoté, endormi, figé (avatarPosture.js).
 
 import * as THREE from 'three';
 import { CHARACTERS } from './characters.js';
 import { getCharacterModel } from './models.js';
 import { makeHeldWeapon } from './heldWeapons.js';
 import { AvatarArms, closeHands } from './avatarArms.js';
+import { Posture } from './avatarPosture.js';
 import { hasProp } from './fx/props.js';
 
 const loader = new THREE.TextureLoader();
@@ -72,7 +74,7 @@ function buildAnimated(key, { scene, clips }) {
     .map(([name, k]) => ({ bone: scene.getObjectByName(name), k }))
     .filter((p) => p.bone)
     .map((p) => ({ ...p, rest: p.bone.quaternion.clone(), parentQ: modelSpaceQuat(p.bone.parent, scene) }));
-  return { root, model: scene, mixer, actions, pitchBones, move: 0 };
+  return { root, model: scene, mixer, actions, pitchBones, move: 0, posture: new Posture(scene, root, 1) };
 }
 
 // Arme tenue dans la main droite (refaite quand son modèle réaliste a fini de charger)
@@ -101,17 +103,22 @@ function buildSimple(key) {
   const parts = { root, legs: [], head: null, walk: 0, simple: true };
   const top = mat(ch.top), legs = mat(ch.legs), skin = mat(ch.skin), shoes = mat(ch.shoes);
 
-  // Jambes (pivot à la hanche pour la marche)
-  for (const s of [-1, 1]) {
-    const hip = new THREE.Group();
-    hip.position.set(s * 0.13, 0.85, 0);
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.78, 0.22), legs);
-    leg.position.y = -0.39;
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.32), shoes);
-    shoe.position.set(0, -0.8, -0.04);
-    hip.add(leg, shoe);
+  const joint = (name, y, parent) => {
+    const g = new THREE.Group();
+    g.name = name;
+    g.position.y = y;
+    parent.add(g);
+    return g;
+  };
+
+  // Jambes (pivot à la hanche pour la marche, au genou pour s'asseoir)
+  for (const [s, side] of [[-1, 'L'], [1, 'R']]) {
+    const hip = joint(`thigh_${side}`, 0.85, root), knee = joint(`shin_${side}`, -0.4, hip), ankle = joint(`foot_${side}`, -0.35, knee);
+    hip.position.x = s * 0.13;
+    hip.add(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.44, 0.22).translate(0, -0.21, 0), legs));
+    knee.add(new THREE.Mesh(new THREE.BoxGeometry(0.195, 0.38, 0.215).translate(0, -0.19, 0), legs));
+    ankle.add(new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.1, 0.32).translate(0, -0.05, -0.04), shoes));
     parts.legs.push(hip);
-    root.add(hip);
   }
 
   // Torse (couleur personnage en liseré pour reconnaître qui est qui)
@@ -127,14 +134,7 @@ function buildSimple(key) {
   body.rotation.y = Math.PI; // comme les modèles : l'avant vers +z
   root.add(body);
   for (const [s, side] of [[-1, 'R'], [1, 'L']]) {
-    const bone = (name, y, parent) => {
-      const b = new THREE.Group();
-      b.name = `${name}_${side}`;
-      b.position.y = y;
-      parent.add(b);
-      return b;
-    };
-    const upper = bone('upper_arm', 1.37, body), fore = bone('forearm', 0.27, upper), hand = bone('hand', 0.26, fore);
+    const upper = joint(`upper_arm_${side}`, 1.37, body), fore = joint(`forearm_${side}`, 0.27, upper), hand = joint(`hand_${side}`, 0.26, fore);
     upper.position.x = s * 0.3;
     upper.add(new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.32, 0.15).translate(0, 0.12, 0), top));
     fore.add(new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.27, 0.13).translate(0, 0.115, 0), sleeve));
@@ -166,7 +166,14 @@ function buildSimple(key) {
   }
 
   root.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+  parts.posture = new Posture(root, root, -1);
   return parts;
+}
+
+// Cache la tête : c'est son propre corps que le joueur voit en baissant les yeux
+export function hideHead(parts) {
+  if (parts.head) parts.head.visible = false;
+  parts.model?.traverse((o) => { if (o.isMesh && ['Tete', 'Monture', 'Branches', 'Verres'].includes(o.material.name)) o.visible = false; });
 }
 
 // ---------------------------------------------------------------- animation
@@ -175,6 +182,10 @@ const held = { type: '', item: null };
 export function animateAvatar(parts, dt, speed, pitch = 0, dir = 1) {
   held.type = parts.weaponType;
   held.item = parts.weapon;
+  const pose = parts.grip?.pose ?? null, { posture } = parts;
+  posture.update(dt, pose);
+  pitch = posture.look(pitch);
+  if (pose === 'frozen') dt = 0; // figé en plein mouvement
   if (parts.mixer) {
     const target = Math.min(1, speed / 2.5);
     parts.move += (target - parts.move) * Math.min(1, dt * 10);
@@ -192,6 +203,7 @@ export function animateAvatar(parts, dt, speed, pitch = 0, dir = 1) {
       tmpQ.premultiply(p.parentQ.clone().invert()).multiply(p.parentQ);
       p.bone.quaternion.premultiply(tmpQ);
     }
+    posture.apply();
     if (!parts.grip) return;
     // Le buste accompagne le geste de lancer, puis les bras prennent leur place
     const chest = parts.pitchBones[0];
@@ -207,5 +219,6 @@ export function animateAvatar(parts, dt, speed, pitch = 0, dir = 1) {
     parts.legs[1].rotation.x = -swing;
   }
   if (parts.head) parts.head.rotation.x = pitch * 0.6;
+  posture.apply();
   parts.grip.update(dt, held, pitch, parts.walk, moving);
 }
