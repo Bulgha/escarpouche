@@ -20,7 +20,7 @@ import { hasProp, prop, tint } from '../fx/props.js';
 import { Glow, flat } from '../fx/glow.js';
 import { debris } from '../fx/debris.js';
 import { decals } from '../fx/decals.js';
-import { now, forward, rightOf, lerpAngle, mat, moveBody, disposeTree } from './common.js';
+import { now, forward, rightOf, lerpAngle, mat, moveBody, disposeTree, fallTime, GRAVITY } from './common.js';
 
 const G = CONFIG.characters.gaspouille;
 const KID_SEND_RATE = 15; // envois de la position des enfants par seconde
@@ -43,7 +43,7 @@ export class GaspouilleAbilities {
     const pos = ctx.player.position.clone().addScaledVector(forward(ctx.player.yaw), G.ghb.placeDistance);
     // Devant lui il y a un meuble : le verre est posé à ses pieds
     if (ctx.colliders.some((c) => c.containsPoint(pos.clone().setY(pos.y + 0.1)))) pos.copy(ctx.player.position);
-    return ctx.announce('ghb', pos, { gid: `${ctx.myId}-g${this.counter++}` });
+    return ctx.put('ghb', pos, { gid: `${ctx.myId}-g${this.counter++}` });
   }
 
   removeGlass(gid) {
@@ -89,12 +89,13 @@ export class GaspouilleAbilities {
   }
 
   // ---------------- Commun ----------------
-  handleMessage(msg, at) {
+  handleMessage(msg, at, drop) {
     const { ctx } = this;
     switch (msg.a) {
       case 'ghb': {
-        this.glasses.set(msg.gid, new Glass(ctx.scene, msg.id, at));
-        sfx.play('glass', at);
+        const glass = new Glass(ctx.scene, msg.id, at, drop);
+        this.glasses.set(msg.gid, glass);
+        sfx.play('glass', at, { delay: glass.land });
         // Trop de verres posés par ce joueur : le plus ancien disparaît
         const mine = [...this.glasses].filter(([, g]) => g.owner === msg.id);
         if (mine.length > G.ghb.maxActive) this.removeGlass(mine[0][0]);
@@ -196,9 +197,11 @@ export class GaspouilleAbilities {
 
 // ---------------- Le verre ----------------
 // Un grand verre avec sa paille et ses glaçons, 2,5 fois plus gros qu'un vrai : bien visible par terre
+const PUT_SPEED = 2.2; // vitesse de la main qui le pose (m/s)
 class Glass {
-  constructor(scene, owner, pos) {
-    Object.assign(this, { scene, owner, pos: pos.clone(), time: 0, bubbleIn: 0, lean: 0.14, turn: Math.random() * 6.28 });
+  constructor(scene, owner, pos, drop) {
+    Object.assign(this, { scene, owner, pos: pos.clone(), time: 0, height: 0.18 + drop, lean: 0.14, turn: Math.random() * 6.28 });
+    this.land = this.bubbleIn = fallTime(this.height, PUT_SPEED); // instant où il touche
     this.group = new THREE.Group();
     this.group.position.copy(pos);
     this.dress();
@@ -242,8 +245,8 @@ class Glass {
     this.time += dt;
     if (!this.real && hasProp('Verre')) this.dress();
     // Posé un peu vite : le verre se balance, le liquide encore un moment après lui
-    const t = this.time, rock = Math.exp(-t * 7) * Math.sin(t * 24) * 0.12, slosh = Math.exp(-t * 1.7) * Math.sin(t * 13) * this.lean;
-    this.body.position.y = Math.max(0, 0.18 - t * 2.2);
+    const t = Math.max(0, this.time - this.land), rock = Math.exp(-t * 7) * Math.sin(t * 24) * 0.12, slosh = Math.exp(-t * 1.7) * Math.sin(t * 13) * this.lean;
+    this.body.position.y = t ? 0 : Math.max(0, this.height - PUT_SPEED * this.time - (GRAVITY * this.time ** 2) / 2);
     this.body.rotation.z = rock;
     this.drink.rotation.set(slosh * 0.5, 0, slosh);
     this.shine.time = t;

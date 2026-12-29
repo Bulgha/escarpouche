@@ -6,7 +6,7 @@
 // - Tout ce qui est posé (générateur, perruque…) disparaît entre deux manches (reset).
 // - Chaque personnage a son fichier dans le dossier abilities/ (deux pour Hugues : generator.js et hugues.js).
 //
-// Message : ability { a, o:[x,y,z], yaw }   a = nom de la capacité
+// Message : ability { a, o:[x,y,z], yaw, drop }   a = nom de la capacité, drop = hauteur d'où tombe un objet qu'on pose
 //
 // Ce fichier tient aussi l'état du joueur local imposé par les capacités :
 // figé (Tiers temps), endormi (GHB), bourré (Jägerbomb), arme qui tremble (Tremblement),
@@ -25,7 +25,7 @@ import { JulienAbilities } from './abilities/julien.js';
 import { MaelAbilities } from './abilities/mael.js';
 import { VictorAbilities } from './abilities/victor.js';
 import { GillesAbilities } from './abilities/gilles.js';
-import { now } from './abilities/common.js';
+import { now, supportUnder } from './abilities/common.js';
 import { filament, glowing } from './fx/icons.js';
 
 const H = CONFIG.characters.hugues;
@@ -205,17 +205,22 @@ export class Abilities {
   placeGenerator() {
     const fwd = new THREE.Vector3(-Math.sin(this.player.yaw), 0, -Math.cos(this.player.yaw));
     const pos = this.player.position.clone().addScaledVector(fwd, H.generator.placeDistance);
-    pos.y = this.player.position.y;
     // Pas de place (mur, meuble) ? On ne pose pas et on ne consomme pas la capacité
-    const [w, h, d] = H.generator.size;
+    const [w, h, d] = H.generator.size, y = supportUnder(pos, this.colliders);
     const box = new THREE.Box3(
-      new THREE.Vector3(pos.x - w / 2, pos.y + 0.01, pos.z - d / 2),
-      new THREE.Vector3(pos.x + w / 2, pos.y + h, pos.z + d / 2));
+      new THREE.Vector3(pos.x - w / 2, y + 0.01, pos.z - d / 2),
+      new THREE.Vector3(pos.x + w / 2, y + h, pos.z + d / 2));
     if (this.colliders.some((c) => c.intersectsBox(box))) {
       this.ui.notice('Pas de place ici', 900);
       return false;
     }
-    return this.announce('generator', pos);
+    return this.put('generator', pos);
+  }
+
+  // Pose un objet devant soi. Debout sur une table ou en plein saut, il tombe sur ce qu'il y a dessous
+  put(a, pos, extra = {}) {
+    const y = supportUnder(pos, this.colliders), drop = +(pos.y - y).toFixed(2);
+    return this.announce(a, pos.clone().setY(y), drop > 0 ? { ...extra, drop } : extra);
   }
 
   // Prévient les autres joueurs et crée l'objet chez soi
@@ -350,15 +355,13 @@ export class Abilities {
 
   handleMessage(msg) {
     if (msg.t !== 'ability') return;
-    const at = msg.o ? new THREE.Vector3(...msg.o) : null;
+    const at = msg.o ? new THREE.Vector3(...msg.o) : null, drop = THREE.MathUtils.clamp(+msg.drop || 0, 0, 3);
     if (msg.a === 'generator') {
-      sfx.play('place', at);
       this.generators.get(msg.id)?.dispose(); // un seul à la fois par joueur
-      this.generators.set(msg.id, new Generator(this.scene, this.colliders, msg.id,
-        new THREE.Vector3(...msg.o), msg.yaw));
+      this.generators.set(msg.id, new Generator(this.scene, this.colliders, msg.id, at.clone(), msg.yaw, drop));
     }
     // Fin de séance, Arthur, Gaspouille, Julien, Mael, Victor, Gilles : chacun regarde si le message le concerne
-    for (const m of this.modules) m.handleMessage(msg, at);
+    for (const m of this.modules) m.handleMessage(msg, at, drop);
   }
 
   // Entre deux manches : on retire tout ce qui est posé, on recharge les capacités,

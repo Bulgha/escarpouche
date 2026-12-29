@@ -70,7 +70,7 @@ export class ArthurAbilities {
     const pos = ctx.player.position.clone().addScaledVector(forward(ctx.player.yaw), A.redHair.placeDistance);
     // Devant lui il y a un meuble : la perruque est posée à ses pieds
     if (ctx.colliders.some((c) => c.containsPoint(pos.clone().setY(pos.y + 0.1)))) pos.copy(ctx.player.position);
-    return ctx.announce('wig', pos, { wid: `${ctx.myId}-w${this.counter++}` });
+    return ctx.put('wig', pos, { wid: `${ctx.myId}-w${this.counter++}` });
   }
 
   // Le joueur local a-t-il une perruque sur la tête ? (ses mèches lui cachent une partie de l'écran)
@@ -111,14 +111,14 @@ export class ArthurAbilities {
   }
 
   // ---------------- Commun ----------------
-  handleMessage(msg, at) {
+  handleMessage(msg, at, drop) {
     const { ctx } = this;
     switch (msg.a) {
       case 'airstrike':
         this.strikes.push(new Airstrike(ctx.scene, ctx.colliders, msg.id, at));
         break;
       case 'wig': {
-        this.wigs.set(msg.wid, new FloorWig(ctx.scene, msg.id, at));
+        this.wigs.set(msg.wid, new FloorWig(ctx.scene, msg.id, at, drop));
         sfx.play('hair', at);
         // Trop de perruques posées par ce joueur : la plus ancienne disparaît
         const mine = [...this.wigs].filter(([, w]) => w.owner === msg.id);
@@ -395,8 +395,8 @@ function putOnHead(r, wig) {
 }
 
 class FloorWig {
-  constructor(scene, owner, pos) {
-    Object.assign(this, { scene, owner, pos: pos.clone(), time: 0, height: 0.75, speed: 0, squash: 0, twitch: rand(1, 3) });
+  constructor(scene, owner, pos, drop) {
+    Object.assign(this, { scene, owner, pos: pos.clone(), time: 0, height: 0.75 + drop, speed: 0, squash: 0, twitch: rand(1, 3) });
     this.group = new THREE.Group();
     this.group.position.copy(pos);
     this.dress();

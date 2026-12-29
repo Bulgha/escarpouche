@@ -25,6 +25,7 @@ const WAVE = 2.5, SPEED = 15;            // onde : radians par mètre, radians p
 const AXIS = 1.2;                        // hauteur du milieu du signal
 const AMPLITUDE = [0.92, 1.0];           // composante verticale, composante horizontale (m)
 const TERMINAL = [0.105, 0.395];         // bornes de sortie : écart au milieu, hauteur
+const HEIGHT = 0.45, LAND = 0.17;        // posé au sol : il tombe de 45 cm en 0,17 s (l'instant du choc dans le son « place »)
 const BLUE = 0x8fb0ff;
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -159,8 +160,11 @@ function makeBox() {
 }
 
 export class Generator {
-  constructor(scene, colliders, owner, pos, yaw) {
+  constructor(scene, colliders, owner, pos, yaw, drop) {
     Object.assign(this, { scene, colliders, owner, pos, yaw, fwd: forward(yaw), right: rightOf(yaw), tickTimer: 0, time: 0, sparkIn: 0, arcIn: 0 });
+    this.height = HEIGHT + drop; // lâché d'une table, il tombe de plus haut
+    this.fall = LAND * Math.sqrt(this.height / HEIGHT);
+    sfx.play('place', pos, { delay: this.fall - LAND });
     const [w, h, d] = G.size;
     this.group = new THREE.Group();
     this.group.position.copy(pos);
@@ -239,13 +243,13 @@ export class Generator {
     this.time += dt;
     if (!this.real && hasProp('Generateur')) this.dress();
     // L'appareil tombe lourdement, puis le signal part
-    const t = this.time, fall = 0.17;
-    this.device.position.y = t < fall ? 0.45 * (1 - (t / fall) ** 2) : 0.035 * Math.max(0, Math.sin((t - fall) * 22)) * Math.exp(-(t - fall) * 14);
-    if (t >= fall && !this.landed) this.land();
-    const on = THREE.MathUtils.smoothstep(t, 0.32, 0.5);
+    const t = this.time, down = t - this.fall;
+    this.device.position.y = down < 0 ? this.height * (1 - (t / this.fall) ** 2) : 0.035 * Math.max(0, Math.sin(down * 22)) * Math.exp(-down * 14);
+    if (down >= 0 && !this.landed) this.land();
+    const on = THREE.MathUtils.smoothstep(down, 0.15, 0.33);
     this.uniforms.uTime.value = t;
     this.uniforms.uFade.value = on;
-    this.uniforms.uFront.value = Math.max(0, t - 0.32) * 26; // il traverse la salle
+    this.uniforms.uFront.value = Math.max(0, down - 0.15) * 26; // il traverse la salle
     this.mouth.opacity = on * (1.1 + 0.25 * Math.sin(t * 23));
     if (!on) return;
     // Il ronronne à 50 Hz, et le signal grésille là où il s'écrase

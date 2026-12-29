@@ -30,6 +30,19 @@ export function disposeTree(root) {
   });
 }
 
+// Hauteur de ce qui porte un objet lâché en `pos` : le dessus du meuble juste en dessous, ou le sol
+export function supportUnder(pos, colliders) {
+  let y = 0;
+  for (const { min, max } of colliders) {
+    if (max.y <= pos.y + 0.05 && pos.x > min.x && pos.x < max.x && pos.z > min.z && pos.z < max.z) y = Math.max(y, max.y);
+  }
+  return y;
+}
+
+// Temps (s) pour tomber de h mètres, en partant à la vitesse v (m/s)
+export const fallTime = (h, v = 0) => (Math.sqrt(v * v + 2 * GRAVITY * h) - v) / GRAVITY;
+export const GRAVITY = 9.8;
+
 // Déplacement avec collisions contre les meubles (boîtes), axe par axe, comme le joueur.
 // pos = position des pieds, vel = vitesse (m/s). Renvoie true si le corps est posé.
 // gravity : la chute est comptée ici, à la même hauteur quel que soit le nombre d'images par seconde.
