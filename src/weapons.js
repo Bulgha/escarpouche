@@ -93,6 +93,7 @@ export class Projectile {
     this.prev = this.pos.clone(); // position à l'image précédente (pour ne rien traverser entre deux images)
     this.dir = opts.dir.clone().normalize();
     this.dead = false;
+    this.harmless = false; // vrai pour le câble qui revient : il ne touche plus personne
     this.age = 0;
     this.hitTargets = new Set(); // le boomerang ne touche chaque joueur qu'une fois par lancer
 
@@ -128,9 +129,6 @@ export class Projectile {
     const base = this.weapon === 'slingshot' ? Math.round(W.minDamage + (W.maxDamage - W.minDamage) * this.charge) : W.damage;
     return base * this.boost;
   }
-
-  // Câble qui revient : il ne touche plus personne
-  get harmless() { return this.weapon === 'coax' && this.returning; }
 
   // Condensateur : il explose (combat.js montre l'explosion et, chez l'hôte, blesse autour)
   detonate() { this.dead = true; this.exploded = true; }
@@ -194,6 +192,7 @@ export class Projectile {
       if (this.travelled > this.range) { this.dead = true; return; }
     }
 
+    this.harmless = this.weapon === 'coax' && this.returning;
     this.prev.copy(this.pos);
     const touched = this.move(dt, colliders); // avance, jusqu'au décor s'il est sur le trajet
     this.mesh.position.copy(this.pos);
@@ -302,16 +301,15 @@ export class Projectile {
   }
 
   // Le projectile touche-t-il un joueur dont les pieds sont en `feet` ?
-  // Condensateur et câble : on vérifie tout le trajet depuis l'image précédente (rien ne passe à travers)
-  hitsPlayer(feet) {
-    const { hitRadius, hitHeight } = CONFIG.combat;
-    const rr = hitRadius + this.radius;
-    const swept = this.weapon === 'capacitor' || this.weapon === 'coax';
-    const steps = swept ? Math.max(1, Math.ceil(this.prev.distanceTo(this.pos) / 0.2)) : 1;
-    for (let i = 1; i <= steps; i++) {
-      const q = steps === 1 ? this.pos : tmp.lerpVectors(this.prev, this.pos, i / steps);
-      const dx = q.x - feet.x, dz = q.z - feet.z;
-      if (dx * dx + dz * dz < rr * rr && q.y > feet.y - this.radius && q.y < feet.y + hitHeight + this.radius) return true;
+  hitsPlayer(feet) { return this.hitsBody(feet, CONFIG.combat.hitRadius, CONFIG.combat.hitHeight); }
+
+  // On vérifie tout le trajet depuis l'image précédente, tous les 10 cm : une fléchette fait plus d'un mètre entre
+  // deux images, elle passerait à travers
+  hitsBody(feet, radius, height) {
+    const rr = radius + this.radius, steps = Math.max(1, Math.ceil(this.prev.distanceTo(this.pos) / 0.1));
+    for (let i = 0; i <= steps; i++) {
+      const q = tmp.lerpVectors(this.prev, this.pos, i / steps), dx = q.x - feet.x, dz = q.z - feet.z;
+      if (dx * dx + dz * dz < rr * rr && q.y > feet.y - this.radius && q.y < feet.y + height + this.radius) return true;
     }
     return false;
   }

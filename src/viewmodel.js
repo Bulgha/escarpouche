@@ -68,7 +68,11 @@ export class Viewmodel {
     this.left.dress(key);
   }
 
-  kick() { this.rigs[this.weapon].kick(); }
+  // Tir : le geste de l'arme (si ses objets sont chargés)
+  kick() {
+    const rig = this.rigs[this.weapon];
+    if (rig.ready) rig.kick();
+  }
 
   // Endroit du monde où l'on voit la main ou le bout de l'arme (le câble et l'écharpe en partent).
   // Les deux images n'ont pas le même angle de vue : on corrige pour que ça coïncide à l'écran.

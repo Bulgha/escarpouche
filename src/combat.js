@@ -200,10 +200,12 @@ export class Combat {
 
   updateProjectiles(dt) {
     for (const p of this.projectiles.values()) {
-      if (!p.dead) p.update(dt, this.colliders, this.positionOf(p.owner), p.weapon === 'coax' ? this.handOf(p.owner) : null);
-      if (!p.dead && this.isAuthority() && this.canAct()) this.checkHits(p);
+      const flying = !p.dead;
+      if (flying) p.update(dt, this.colliders, this.positionOf(p.owner), p.weapon === 'coax' ? this.handOf(p.owner) : null);
+      // Chez l'hôte : a-t-il touché quelqu'un en chemin, même s'il a fini dans un mur pendant cette même image ?
+      const hit = flying && (!p.dead || p.hitWorld) && this.isAuthority() && this.canAct() && this.checkHits(p);
       if (p.dead && p.exploded) this.explode(p);
-      else if (p.dead && p.hitWorld) p.strike(); // impact contre le décor : éclats, marque, fléchette plantée
+      else if (p.dead && p.hitWorld && !hit) p.strike(); // impact contre le décor : éclats, marque, fléchette plantée
       if (p.dead) this.removeProjectile(p.pid);
     }
   }
@@ -265,8 +267,10 @@ export class Combat {
   }
 
   // ---------------- Autorité (hôte uniquement) ----------------
+  // Renvoie true si quelqu'un est touché
   checkHits(p) {
-    if (p.harmless) return; // câble qui revient dans la main
+    if (p.harmless) return false; // câble qui revient dans la main
+    let hit = false;
     for (const id of this.allPlayerIds()) {
       // On ne se touche pas soi-même, ni ses coéquipiers (2c2, 3c3 : pas de tir allié)
       if (sameTeam(id, p.owner) || p.hitTargets.has(id) || this.alive.get(id) === false) continue;
@@ -274,17 +278,22 @@ export class Combat {
       if (!pos || !p.hitsPlayer(pos)) continue;
 
       // Le condensateur explose au contact : l'explosion blesse tout le monde autour (voir explode)
-      if (p.weapon === 'capacitor') { p.detonate(); return; }
+      if (p.weapon === 'capacitor') { p.detonate(); return true; }
       p.hitTargets.add(id);
+      hit = true;
       if (this.isInvincible(id)) { // Mael derrière sa pancarte : le tir s'arrête sans dégâts
         const hp = this.health.get(id) ?? CONFIG.player.maxHealth;
         this.broadcast({ t: 'hit', pid: p.pid, target: id, by: p.owner, dmg: 0, hp, blocked: true });
-        return;
+        return true;
       }
       const killed = this.applyDamage(id, p.damage, p.owner, p.pid);
-      if (killed || p.weapon !== 'boomerang') return; // un caillou, une fléchette, un coup de câble : une seule fois
-      p.returning = true;                               // le boomerang repart vers son lanceur
+      if (killed || p.weapon !== 'boomerang') return true; // un caillou, une fléchette, un coup de câble : une seule fois
+      p.returning = true;                                    // le boomerang repart vers son lanceur
     }
+    // Il a fini dans un mur, mais un enfant de Gaspouille était sur le chemin
+    const K = CONFIG.characters.gaspouille.kid;
+    if (p.hitWorld && !hit) hit = this.hitKids(p.owner, (feet) => p.hitsBody(feet, K.radius, K.height));
+    return hit;
   }
 
   // Retire des PV (hôte uniquement). Utilisé par les projectiles ET les capacités.

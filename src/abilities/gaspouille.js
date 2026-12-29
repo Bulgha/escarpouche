@@ -26,7 +26,6 @@ const G = CONFIG.characters.gaspouille;
 const KID_SEND_RATE = 15; // envois de la position des enfants par seconde
 const COCKTAIL = 0x57b8ea; // couleur de ce qu'il y a dans le verre
 const UP = new THREE.Vector3(0, 1, 0);
-const tmp = new THREE.Vector3();
 
 export class GaspouilleAbilities {
   constructor(ctx) {
@@ -78,10 +77,10 @@ export class GaspouilleAbilities {
   // Hôte : fait partir les enfants adverses touchés par une attaque de zone (générateur, frappe, pipi…)
   // test(pieds) → true si l'enfant dont les pieds sont là est touché
   hitKids(attacker, test) {
-    if (!this.ctx.isAuthority() || !this.ctx.canAct()) return;
-    for (const [id, k] of this.kids) {
-      if (!sameTeam(attacker, k.owner) && test(k.pos)) this.ctx.broadcast({ t: 'ability', a: 'kidHit', kid: id });
-    }
+    if (!this.ctx.isAuthority() || !this.ctx.canAct()) return false;
+    const hit = [...this.kids].filter(([, k]) => !sameTeam(attacker, k.owner) && test(k.pos));
+    for (const [id] of hit) this.ctx.broadcast({ t: 'ability', a: 'kidHit', kid: id });
+    return hit.length > 0;
   }
 
   // Tiers temps de Mael : les enfants adverses sont figés aussi
@@ -354,19 +353,8 @@ class Kid {
   }
 
   // Le projectile a-t-il touché l'enfant depuis l'image précédente ?
-  // L'enfant est petit : on vérifie tout le trajet parcouru (tous les 10 cm),
-  // sinon une fléchette rapide pourrait passer à travers entre deux images.
-  hitBy(p) {
-    const K = G.kid;
-    const rr = K.radius + p.radius;
-    const steps = Math.max(1, Math.ceil(p.prev.distanceTo(p.pos) / 0.1));
-    for (let i = 1; i <= steps; i++) {
-      tmp.lerpVectors(p.prev, p.pos, i / steps);
-      const dx = tmp.x - this.pos.x, dz = tmp.z - this.pos.z;
-      if (dx * dx + dz * dz < rr * rr && tmp.y > this.pos.y - p.radius && tmp.y < this.pos.y + K.height + p.radius) return true;
-    }
-    return false;
-  }
+  // Un projectile l'a-t-il touché en chemin ?
+  hitBy(p) { return p.hitsBody(this.pos, G.kid.radius, G.kid.height); }
 
   // ----- Invités : état reçu de l'hôte -----
   setNetState(x, y, z, yaw, swing) {
