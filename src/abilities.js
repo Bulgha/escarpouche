@@ -5,6 +5,8 @@
 // - Les dégâts des capacités sont décidés par l'hôte, comme pour les armes.
 // - Tout ce qui est posé (générateur, perruque…) disparaît entre deux manches (reset).
 // - Chaque personnage a son fichier dans le dossier abilities/ (deux pour Hugues : generator.js et hugues.js).
+// - Avec le réglage « Voir la trajectoire avant de lancer », la touche montre d'abord où va la capacité, et un
+//   clic la lance (abilities/aiming.js).
 //
 // Message : ability { a, o:[x,y,z], yaw, drop }   a = nom de la capacité, drop = hauteur d'où tombe un objet qu'on pose
 //
@@ -15,9 +17,11 @@
 
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
+import { settings } from './settings.js';
 import { sfx } from './audio.js';
 import { sameTeam } from './teams.js';
-import { Generator } from './abilities/generator.js';
+import { Aiming } from './abilities/aiming.js';
+import { Generator, generatorSpot, aimGenerator } from './abilities/generator.js';
 import { HuguesAbilities } from './abilities/hugues.js';
 import { ArthurAbilities } from './abilities/arthur.js';
 import { GaspouilleAbilities } from './abilities/gaspouille.js';
@@ -52,12 +56,15 @@ export const ICONS = {
 
 // ---------------- Définition des capacités par personnage ----------------
 // use(ctx) renvoie true si la capacité a bien été utilisée (sinon pas de recharge).
+// aim(ctx) décrit ce qu'elle va faire, pour le montrer avant de la lancer (voir fx/preview.js) ;
+//   celles qui n'en ont pas ne visent rien, ou se visent déjà toutes seules (Fin de séance) : elles partent aussitôt.
 export const ABILITIES = {
   hugues: [
     {
       id: 'generator', name: 'Générateur',
       cooldown: Infinity, // un seul par manche : il reste jusqu'à la fin
       use: (ctx) => ctx.placeGenerator(),
+      aim: aimGenerator,
     },
     {
       id: 'endOfClass', name: 'Fin de séance',
@@ -71,11 +78,13 @@ export const ABILITIES = {
       id: 'airstrike', name: 'Frappe aérienne',
       cooldown: A.airstrike.cooldown,
       use: (ctx) => ctx.arthur.placeAirstrike(),
+      aim: (ctx) => ctx.arthur.aimAirstrike(),
     },
     {
       id: 'redHair', name: 'Cheveux roux',
       cooldown: A.redHair.cooldown,
       use: (ctx) => ctx.arthur.placeWig(),
+      aim: (ctx) => ctx.arthur.aimWig(),
     },
   ],
   gaspouille: [
@@ -83,11 +92,13 @@ export const ABILITIES = {
       id: 'ghb', name: 'GHB',
       cooldown: G.ghb.cooldown,
       use: (ctx) => ctx.gaspouille.placeGlass(),
+      aim: (ctx) => ctx.gaspouille.aimGlass(),
     },
     {
       id: 'kid', name: 'Enfant',
       cooldown: G.kid.cooldown,
       use: (ctx) => ctx.gaspouille.spawnKid(),
+      aim: (ctx) => ctx.gaspouille.aimKid(),
     },
   ],
   julien: [
@@ -95,12 +106,14 @@ export const ABILITIES = {
       id: 'pee', name: 'Pipi chaud',
       cooldown: J.pee.cooldown,
       use: (ctx) => ctx.julien.startPee(),
+      aim: (ctx) => ctx.julien.aimPee(),
       state: (ctx) => ctx.julien.hudPee(),   // « en cours · 4 s » pendant le pipi
     },
     {
       id: 'jagerbomb', name: 'Jägerbomb',
       cooldown: J.jagerbomb.cooldown,
       use: (ctx) => ctx.julien.jagerbomb(),
+      aim: (ctx) => ctx.julien.aimJagerbomb(),
     },
   ],
   mael: [
@@ -126,6 +139,7 @@ export const ABILITIES = {
       id: 'scarf', name: 'Coup d\'écharpe',
       cooldown: V.scarf.cooldown,
       use: (ctx) => ctx.victor.throwScarf(),
+      aim: (ctx) => ctx.victor.aimScarf(),
     },
   ],
   gilles: [
@@ -149,6 +163,8 @@ export class Abilities {
     this.character = 'hugues';
     this.cooldowns = [0, 0];
     this.wasDown = [false, false];
+    this.clicks = 0;       // clics gauches depuis l'image précédente
+    this.aiming = new Aiming(this); // capacité qu'on vise avant de la lancer
     this.generators = new Map(); // id du propriétaire → Generator
     // État du joueur local (heures de fin, en secondes) :
     this.frozenUntil = 0;  // Tiers temps d'un Mael adverse : ni bouger, ni tirer
@@ -181,9 +197,10 @@ export class Abilities {
     ['ability1', 'ability2'].forEach((key, i) => {
       this.cooldowns[i] = Math.max(0, this.cooldowns[i] - dt);
       const down = active && input.isDown(key);
-      if (down && !this.wasDown[i]) this.tryUse(i);
+      if (down && !this.wasDown[i]) this.press(i);
       this.wasDown[i] = down;
     });
+    this.clicks = this.aiming.update(dt, { able: active, clicks: input.consumeClicks(), mouseDown: input.mouseDown });
 
     for (const g of this.generators.values()) {
       g.update(dt);
@@ -195,22 +212,24 @@ export class Abilities {
     this.updateHud();
   }
 
+  // Touche d'une capacité : elle part tout de suite, ou se montre d'abord (selon le réglage)
+  press(i) {
+    if (!settings.preview || !this.defs[i]?.aim || this.cooldowns[i] > 0) return this.tryUse(i);
+    this.hugues.cancelChoice('');
+    this.aiming.toggle(i);
+  }
+
   tryUse(i) {
     const def = this.defs[i];
     if (!def || def.todo || this.cooldowns[i] > 0) return;
+    this.aiming.stop();
     if (def.use(this)) this.cooldowns[i] = def.cooldown;
   }
 
   // ---------- Hugues : Générateur ----------
   placeGenerator() {
-    const fwd = new THREE.Vector3(-Math.sin(this.player.yaw), 0, -Math.cos(this.player.yaw));
-    const pos = this.player.position.clone().addScaledVector(fwd, H.generator.placeDistance);
-    // Pas de place (mur, meuble) ? On ne pose pas et on ne consomme pas la capacité
-    const [w, h, d] = H.generator.size, y = supportUnder(pos, this.colliders);
-    const box = new THREE.Box3(
-      new THREE.Vector3(pos.x - w / 2, y + 0.01, pos.z - d / 2),
-      new THREE.Vector3(pos.x + w / 2, y + h, pos.z + d / 2));
-    if (this.colliders.some((c) => c.intersectsBox(box))) {
+    const { pos, blocked } = generatorSpot(this);
+    if (blocked) { // on ne pose pas et on ne consomme pas la capacité
       this.ui.notice('Pas de place ici', 900);
       return false;
     }
@@ -248,7 +267,7 @@ export class Abilities {
     return t >= this.frozenUntil && t >= this.asleepUntil && !this.victor.beingPulled() && !this.hugues.isTied(this.myId);
   }
   canLook() { return now() >= this.asleepUntil; }                 // endormi : plus rien
-  canShoot() { return this.canMove() && !this.handsBusy(); }
+  canShoot() { return this.canMove() && !this.handsBusy() && !this.aiming.holdsFire; }
   // Mains prises → pas de tir, arme rangée : pancarte levée (Mael), pipi en cours (Julien),
   // Hugues qui désigne un élève, ou ligoté à une chaise
   handsBusy() { return this.mael.signUp(this.myId) || this.julien.isPeeing(this.myId) || this.hugues.handsBusy(); }
@@ -369,6 +388,8 @@ export class Abilities {
   reset() {
     for (const g of this.generators.values()) g.dispose();
     this.generators.clear();
+    this.aiming.stop();
+    this.aiming.preview.hide();
     for (const m of this.modules) m.reset();
     for (const key of [...this.icons.keys()]) this.removeIcon(key);
     this.frozenUntil = this.asleepUntil = this.blurUntil = this.droolUntil = 0;
@@ -378,14 +399,15 @@ export class Abilities {
 
   updateHud() {
     this.ui.setAbilities(this.defs.map((def, i) => {
-      let state = def.state?.(this) ?? null; // état particulier (pancarte levée, pipi en cours…)
+      const aimed = this.aiming.index === i;
+      let state = aimed ? 'visée' : def.state?.(this) ?? null; // état particulier (pancarte levée, pipi en cours…)
       if (state === null) {
         if (def.todo) state = 'bientôt';
         else if (def.id === 'generator' && this.generators.has(this.myId)) state = 'posé';
         else if (this.cooldowns[i] > 0) state = `${Math.ceil(this.cooldowns[i])} s`;
         else state = 'prêt';
       }
-      return { key: i === 0 ? 'A' : 'E', name: def.name, state, ready: state === 'prêt' };
+      return { key: i === 0 ? 'A' : 'E', name: def.name, state, ready: aimed || state === 'prêt' };
     }));
   }
 }

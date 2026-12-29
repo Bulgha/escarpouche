@@ -217,6 +217,9 @@ kbd.on { border-color: #fff3e0; color: #fff3e0; box-shadow: 0 0 0.9rem rgba(255,
 .keys p > span { flex: none; display: flex; gap: 0.35rem; width: 10.6rem; }
 .keys kbd { height: 2.2rem; min-width: 2.2rem; }
 .leaf.three.keys p > span { width: 6.4rem; }
+.keys .switch { gap: 1.4rem; height: auto; margin-top: 0.5rem; padding-top: 1.1rem; border-top: 1px solid var(--line); line-height: 1.3; }
+.keys .switch input { flex: none; }
+.keys > small { display: block; margin-top: 0.6rem; font-size: 1rem; line-height: 1.4; color: var(--soft); }
 kbd.mouse { position: relative; width: 1.75rem; min-width: 0; height: 2.6rem; padding: 0; border-radius: 0.9rem; }
 kbd.mouse::before { content: ''; position: absolute; left: calc(50% - 0.5px); top: 0; width: 1px; height: 45%; background: currentColor; opacity: 0.6; }
 kbd.mouse.left::after { content: ''; position: absolute; left: 1px; top: 1px; width: calc(50% - 2px); height: 45%; border-radius: 0.8rem 0 0 0; background: linear-gradient(var(--warm), rgba(255, 203, 140, 0.35)); }

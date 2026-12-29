@@ -39,6 +39,31 @@ export function supportUnder(pos, colliders) {
   return y;
 }
 
+// Rien entre deux points, à hauteur de poitrine ? (une cloison, même mince, arrête ce qu'on pose)
+export function clearPath(a, b, colliders) {
+  const from = a.clone().setY(a.y + 1.2), way = b.clone().sub(a).setY(0), length = way.length(), hit = new THREE.Vector3();
+  const ray = new THREE.Ray(from, way.divideScalar(length || 1));
+  return !colliders.some((c) => ray.intersectBox(c, hit) && hit.distanceTo(from) < length);
+}
+
+// Où poser un objet devant le joueur, à `ahead` mètres. S'il y a un meuble ou un mur : un peu à gauche ou à droite
+// (`aside`, dans l'ordre à essayer), sinon à ses pieds.
+export function spotAhead({ player, colliders }, ahead, aside = [0], height = 0.1) {
+  for (const right of aside) {
+    const pos = player.position.clone().addScaledVector(forward(player.yaw), ahead).addScaledVector(rightOf(player.yaw), right);
+    const middle = pos.clone().setY(pos.y + height);
+    if (clearPath(player.position, pos, colliders) && !colliders.some((c) => c.containsPoint(middle))) return pos;
+  }
+  return player.position.clone();
+}
+
+// Trajet d'un objet qu'on pose devant soi, de la main jusqu'à l'endroit où il arrive (pour le montrer avant de le poser)
+export function layPath({ camera }, at) {
+  const from = camera.localToWorld(new THREE.Vector3(0.12, -0.3, -0.35)), path = [];
+  for (let i = 0; i <= 12; i++) path.push(new THREE.Vector3().lerpVectors(from, at, i / 12).setY(from.y + (at.y - from.y) * (i / 12) ** 2));
+  return path;
+}
+
 // Temps (s) pour tomber de h mètres, en partant à la vitesse v (m/s)
 export const fallTime = (h, v = 0) => (Math.sqrt(v * v + 2 * GRAVITY * h) - v) / GRAVITY;
 export const GRAVITY = 9.8;

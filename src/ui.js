@@ -169,7 +169,7 @@ export class UI {
     slider('volume', (v) => `${v} %`);
     slider('sensitivity', (v) => `${v} %`);
     $('opt-volume').addEventListener('change', () => sfx.play('spark')); // pour entendre le volume choisi
-    for (const name of ['electric', 'counter']) {
+    for (const name of ['electric', 'counter', 'preview']) {
       const box = $(`opt-${name}`);
       box.checked = !!settings[name];
       box.addEventListener('change', () => { setSetting(name, box.checked ? 1 : 0); sfx.play('relay'); });

@@ -48,6 +48,12 @@ export class JulienAbilities {
     return true;
   }
 
+  // Avant de commencer : l'arc du jet, et là où il retombe
+  aimPee() {
+    const path = trajectory(this.aimOf(this.ctx.myId), this.ctx.colliders);
+    return { path, spot: path.length ? { at: landing(path.at(-1), this.ctx.colliders), radius: J.pee.width } : null };
+  }
+
   hudPee() {
     const s = this.streams.get(this.ctx.myId);
     return s ? `en cours · ${Math.max(1, Math.ceil(J.pee.duration - s.age))} s` : null;
@@ -96,8 +102,20 @@ export class JulienAbilities {
   }
 
   // ---------------- Jägerbomb ----------------
-  // La bouteille part de la main droite, droit devant (là où on vise), un peu vers le haut
   jagerbomb() {
+    const { o, v } = this.bottleThrow();
+    this.ctx.broadcast({ t: 'ability', a: 'jagerThrow', o: round(o), v: round(v) });
+    return true;
+  }
+
+  // Avant de la lancer : son vol, et la zone où les adversaires seront bourrés
+  aimJagerbomb() {
+    const { o, v } = this.bottleThrow(), { colliders } = this.ctx, path = bottlePath(o, v, colliders);
+    return { path, spot: { at: landing(path.at(-1), colliders), radius: J.jagerbomb.radius } };
+  }
+
+  // La bouteille part de la main droite, droit devant (là où on vise), un peu vers le haut
+  bottleThrow() {
     const { ctx } = this;
     ctx.camera.updateMatrixWorld();
     const dir = new THREE.Vector3();
@@ -106,8 +124,7 @@ export class JulienAbilities {
     o.y -= 0.15;
     const v = dir.multiplyScalar(J.jagerbomb.throwSpeed);
     v.y += 3;
-    ctx.broadcast({ t: 'ability', a: 'jagerThrow', o: round(o), v: round(v) });
-    return true;
+    return { o, v };
   }
 
   // Hôte uniquement : la bouteille vient d'éclater, qui est dans la zone ?
@@ -270,6 +287,9 @@ function groundBelow(p, colliders) {
   return y;
 }
 
+// Point du sol (ou d'un meuble) où retombe ce qui s'arrête en p
+const landing = (p, colliders) => new THREE.Vector3(p.x, groundBelow(p, colliders), p.z);
+
 class JagerBottle {
   constructor(scene, owner, o, v, colliders) {
     this.scene = scene;
@@ -278,7 +298,7 @@ class JagerBottle {
     this.path = bottlePath(o, v, colliders);
     this.flight = (this.path.length - 1) * STEP;
     const last = this.path[this.path.length - 1];
-    this.impact = new THREE.Vector3(last.x, groundBelow(last, colliders), last.z);
+    this.impact = landing(last, colliders);
     this.heading = last.clone().sub(this.path.at(-2) ?? o.clone().sub(v)); // direction à l'arrivée
     this.broken = false;
     this.justBroke = false;

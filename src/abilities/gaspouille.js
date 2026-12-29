@@ -20,7 +20,7 @@ import { hasProp, prop, tint } from '../fx/props.js';
 import { Glow, flat } from '../fx/glow.js';
 import { debris } from '../fx/debris.js';
 import { decals } from '../fx/decals.js';
-import { now, forward, rightOf, lerpAngle, mat, moveBody, disposeTree, fallTime, GRAVITY } from './common.js';
+import { now, forward, rightOf, lerpAngle, mat, moveBody, disposeTree, fallTime, supportUnder, spotAhead, layPath, GRAVITY } from './common.js';
 
 const G = CONFIG.characters.gaspouille;
 const KID_SEND_RATE = 15; // envois de la position des enfants par seconde
@@ -38,13 +38,15 @@ export class GaspouilleAbilities {
   }
 
   // ---------------- GHB ----------------
-  placeGlass() {
-    const { ctx } = this;
-    const pos = ctx.player.position.clone().addScaledVector(forward(ctx.player.yaw), G.ghb.placeDistance);
-    // Devant lui il y a un meuble : le verre est posé à ses pieds
-    if (ctx.colliders.some((c) => c.containsPoint(pos.clone().setY(pos.y + 0.1)))) pos.copy(ctx.player.position);
-    return ctx.put('ghb', pos, { gid: `${ctx.myId}-g${this.counter++}` });
+  placeGlass() { return this.ctx.put('ghb', this.glassSpot(), { gid: `${this.ctx.myId}-g${this.counter++}` }); }
+
+  aimGlass() {
+    const at = this.glassSpot();
+    at.y = supportUnder(at, this.ctx.colliders);
+    return { path: layPath(this.ctx, at), spot: { at, radius: G.ghb.radius } };
   }
+
+  glassSpot() { return spotAhead(this.ctx, G.ghb.placeDistance); }
 
   removeGlass(gid) {
     this.glasses.get(gid)?.dispose();
@@ -52,13 +54,16 @@ export class GaspouilleAbilities {
   }
 
   // ---------------- Enfant ----------------
-  spawnKid() {
-    const { ctx } = this;
-    let pos = ctx.player.position.clone().addScaledVector(rightOf(ctx.player.yaw), 0.8);
-    // À côté de lui, c'est un meuble : il apparaît à ses pieds
-    if (ctx.colliders.some((c) => c.containsPoint(pos.clone().setY(pos.y + 0.5)))) pos = ctx.player.position.clone();
-    return ctx.announce('kid', pos, { kid: `${ctx.myId}-k${this.counter++}` });
+  spawnKid() { return this.ctx.announce('kid', this.kidSpot(), { kid: `${this.ctx.myId}-k${this.counter++}` }); }
+
+  // On voit où il apparaît, pas vers qui il va courir : ça trahirait un adversaire caché
+  aimKid() {
+    const at = this.kidSpot();
+    return { path: layPath(this.ctx, at), spot: { at, radius: 0.45 } };
   }
+
+  // Devant, un peu à droite s'il y a la place : on le voit apparaître
+  kidSpot() { return spotAhead(this.ctx, 1.15, [0.6, 0, -0.6], 0.5); }
 
   removeKid(id) {
     this.kids.get(id)?.dispose();

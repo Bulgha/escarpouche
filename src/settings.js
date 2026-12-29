@@ -3,11 +3,12 @@
 //   sensitivity  sensibilité de la souris, en % de CONFIG.player.mouseSensitivity
 //   electric     arcs, étincelles et surtensions dans les menus ; coupés d'office si le système demande moins d'animations
 //   counter      en jeu, images par seconde et position, en haut à gauche
+//   preview      A et E montrent la trajectoire de la capacité, un clic la lance (abilities/aiming.js)
 // (« Inverser l'axe Y » est géré par input.js)
 
 const KEY = 'escarpouche.';
 const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-const DEFAULTS = { volume: 50, sensitivity: 100, electric: calm ? 0 : 1, counter: 0 };
+const DEFAULTS = { volume: 50, sensitivity: 100, electric: calm ? 0 : 1, counter: 0, preview: 0 };
 const listeners = [];
 
 export const settings = {};

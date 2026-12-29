@@ -131,6 +131,10 @@ const PROGRAMME = [
   number((S) => S.say('signUp')),
   number((S) => S.say('tiersTemps')),
   number((S) => S.say('scarf', { d: [1, 0, 0], len: 3 })),
+  number((S) => { // la trajectoire montrée avant de lancer
+    const at = S.front, yaw = 0;
+    S.abilities.aiming.preview.show({ path: [S.camera.position, at], spot: { at, radius: 1 }, lane: { from: at, yaw, length: 2, width: 1 }, ghost: { name: 'Generateur', at, yaw } }, S.camera.position, 0.1);
+  }),
 ];
 
 export class Rehearsal {

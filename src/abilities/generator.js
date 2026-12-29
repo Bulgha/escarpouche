@@ -16,7 +16,7 @@ import { lights } from '../fx/lights.js';
 import { decals } from '../fx/decals.js';
 import { shake } from '../fx/shake.js';
 import { surfaceAt } from '../fx/surfaces.js';
-import { disposeTree, forward, rightOf } from './common.js';
+import { disposeTree, forward, rightOf, supportUnder, clearPath } from './common.js';
 
 const G = CONFIG.characters.hugues.generator;
 const KID = CONFIG.characters.gaspouille.kid;
@@ -167,6 +167,33 @@ function makeBox() {
   return box;
 }
 
+// Où le poser devant le joueur. blocked : pas de place (mur, meuble), ou un mur entre les deux
+export function generatorSpot({ player, colliders }) {
+  const pos = player.position.clone().addScaledVector(forward(player.yaw), G.placeDistance);
+  const [w, h, d] = G.size, y = supportUnder(pos, colliders);
+  const box = new THREE.Box3(new THREE.Vector3(pos.x - w / 2, y + 0.01, pos.z - d / 2), new THREE.Vector3(pos.x + w / 2, y + h, pos.z + d / 2));
+  return { pos, y, blocked: colliders.some((c) => c.intersectsBox(box)) || !clearPath(player.position, pos, colliders) };
+}
+
+// Avant de le poser : l'appareil en transparence, et la bande balayée par son signal
+export function aimGenerator(ctx) {
+  const { pos, y, blocked } = generatorSpot(ctx), { yaw } = ctx.player, at = pos.setY(y);
+  return {
+    ghost: { name: 'Generateur', at, yaw: yaw + Math.PI }, // l'avant du modèle est vers +z
+    lane: { from: at.clone().addScaledVector(forward(yaw), G.size[2] / 2), yaw, length: beamLength(at, yaw, ctx.colliders), width: G.beamWidth },
+    blocked,
+  };
+}
+
+// Longueur du signal : jusqu'au premier mur ou meuble haut devant l'appareil (own : sa propre boîte, à ignorer)
+function beamLength(pos, yaw, colliders, own = null) {
+  const start = pos.clone().addScaledVector(forward(yaw), G.size[2] / 2 + 0.05).setY(pos.y + AXIS); // au-dessus des paillasses
+  const ray = new THREE.Ray(start, forward(yaw)), hit = new THREE.Vector3();
+  let best = G.beamRange;
+  for (const c of colliders) if (c !== own && ray.intersectBox(c, hit)) best = Math.min(best, hit.distanceTo(start));
+  return Math.max(0.5, best);
+}
+
 export class Generator {
   constructor(scene, colliders, owner, pos, yaw, drop) {
     Object.assign(this, { scene, colliders, owner, pos, yaw, fwd: forward(yaw), right: rightOf(yaw), tickTimer: 0, time: 0, sparkIn: 0, arcIn: 0 });
@@ -187,8 +214,7 @@ export class Generator {
       new THREE.Vector3(pos.x + w / 2, pos.y + h, pos.z + d / 2));
     colliders.push(this.collider);
 
-    // Longueur du signal : jusqu'au premier mur / meuble haut devant lui
-    this.length = this.measureBeam(colliders);
+    this.length = beamLength(pos, yaw, colliders, this.collider);
 
     this.uniforms = {
       uTime: { value: 0 }, uLength: { value: this.length }, uFront: { value: 0 }, uFade: { value: 1 }, uStart: { value: d / 2 }, uNoise: { value: sprites.uniforms.uNoise.value },
@@ -222,18 +248,6 @@ export class Generator {
   // Point du monde : x vers la droite, hauteur, z mètres devant la façade
   world(x, y, z) {
     return this.pos.clone().addScaledVector(this.right, x).addScaledVector(this.fwd, G.size[2] / 2 + z).setY(this.pos.y + y);
-  }
-
-  measureBeam(colliders) {
-    const start = this.world(0, AXIS, 0.05); // au-dessus des paillasses : le signal passe par-dessus
-    const ray = new THREE.Ray(start, this.fwd);
-    let best = G.beamRange;
-    const hit = new THREE.Vector3();
-    for (const c of colliders) {
-      if (c === this.collider) continue;
-      if (ray.intersectBox(c, hit)) best = Math.min(best, hit.distanceTo(start));
-    }
-    return Math.max(0.5, best);
   }
 
   // Là où le signal s'écrase : mur noirci. Rien si le signal se perd au loin

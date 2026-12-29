@@ -120,13 +120,28 @@ export class VictorAbilities {
 
   // ---------------- Coup d'écharpe ----------------
   throwScarf() {
+    const { o, d, len } = this.scarfThrow();
+    this.ctx.broadcast({ t: 'ability', a: 'scarf', o: round(o), d: round(d, 4), len: +len.toFixed(2) });
+    return true;
+  }
+
+  // Avant de la lancer : jusqu'où elle va, et la bande où elle attrape
+  aimScarf() {
+    const { o, d, len } = this.scarfThrow(), { player } = this.ctx, end = o.clone().addScaledVector(d, len);
+    const across = len * Math.hypot(d.x, d.z), yaw = Math.atan2(-d.x, -d.z);
+    return {
+      path: [this.handOf(this.ctx.myId) ?? o, end],
+      lane: across > 0.5 ? { from: player.position, yaw, length: across, width: S.width + 2 * CONFIG.combat.hitRadius } : null,
+    };
+  }
+
+  scarfThrow() {
     const { camera, colliders } = this.ctx;
     camera.updateMatrixWorld();
     const d = new THREE.Vector3();
     camera.getWorldDirection(d);
     const o = camera.position.clone(); // part des yeux : elle va pile là où on vise
-    this.ctx.broadcast({ t: 'ability', a: 'scarf', o: round(o), d: round(d, 4), len: +reach(o, d, colliders).toFixed(2) });
-    return true;
+    return { o, d, len: reach(o, d, colliders) };
   }
 
   // Le joueur local est-il en train d'être tiré par une écharpe ?

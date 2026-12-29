@@ -22,7 +22,7 @@ import { Glow, SHAFT, flat, upright, faceCamera } from '../fx/glow.js';
 import { lights } from '../fx/lights.js';
 import { debris } from '../fx/debris.js';
 import { decals } from '../fx/decals.js';
-import { now, forward, disposeTree } from './common.js';
+import { now, forward, disposeTree, supportUnder, spotAhead, layPath } from './common.js';
 
 const A = CONFIG.characters.arthur;
 const KID = CONFIG.characters.gaspouille.kid;
@@ -40,8 +40,17 @@ export class ArthurAbilities {
   }
 
   // ---------------- Frappe aérienne ----------------
+  placeAirstrike() { return this.ctx.announce('airstrike', this.airstrikeTarget()); }
+
+  // Avant de la lancer : la zone touchée, et l'obus qui y tombe
+  aimAirstrike() {
+    const at = this.airstrikeTarget(), along = flightLine(), path = [at.clone().addScaledVector(along, -5).setY(A.airstrike.planeHeight)];
+    for (let i = 0; i <= 16; i++) path.push(shellAt(at, along, i / 16));
+    return { path, spot: { at, radius: A.airstrike.radius } };
+  }
+
   // Le repère se pose là où on vise au sol, même derrière un mur.
-  placeAirstrike() {
+  airstrikeTarget() {
     const { camera } = this.ctx;
     camera.updateMatrixWorld();
     const origin = camera.position.clone();
@@ -60,18 +69,19 @@ export class ArthurAbilities {
     const { width: W, length: L } = room; // la salle en cours
     target.x = THREE.MathUtils.clamp(target.x, -W / 2 + 0.5, W / 2 - 0.5);
     target.z = THREE.MathUtils.clamp(target.z, -L / 2 + 0.5, L / 2 - 0.5);
-    target.y = 0;
-    return this.ctx.announce('airstrike', target);
+    return target.setY(0);
   }
 
   // ---------------- Cheveux roux ----------------
-  placeWig() {
-    const { ctx } = this;
-    const pos = ctx.player.position.clone().addScaledVector(forward(ctx.player.yaw), A.redHair.placeDistance);
-    // Devant lui il y a un meuble : la perruque est posée à ses pieds
-    if (ctx.colliders.some((c) => c.containsPoint(pos.clone().setY(pos.y + 0.1)))) pos.copy(ctx.player.position);
-    return ctx.put('wig', pos, { wid: `${ctx.myId}-w${this.counter++}` });
+  placeWig() { return this.ctx.put('wig', this.wigSpot(), { wid: `${this.ctx.myId}-w${this.counter++}` }); }
+
+  aimWig() {
+    const at = this.wigSpot();
+    at.y = supportUnder(at, this.ctx.colliders);
+    return { path: layPath(this.ctx, at), spot: { at, radius: A.redHair.radius } };
   }
+
+  wigSpot() { return spotAhead(this.ctx, A.redHair.placeDistance); }
 
   // Le joueur local a-t-il une perruque sur la tête ? (ses mèches lui cachent une partie de l'écran)
   wearingWig() { return now() < this.wigUntil; }
@@ -185,10 +195,16 @@ const ZONE = `vec2 p = vUv * 2.0 - 1.0;
   float ticks = step(0.86, r) * step(r, 0.955) * smoothstep(0.012, 0.004, abs(fract(a / 6.2832 * 24.0 + 0.5) - 0.5) / 24.0 * r * 6.2832) * 0.55;
   return line + close + ticks + step(r, 0.96) * 0.07;`;
 
+// Sens du vol : dans la longueur de la salle
+const flightLine = () => (room.width >= room.length ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, -1));
+// Place de l'obus pendant sa chute (k de 0 à 1) : lâché un peu avant le repère, il garde l'élan de l'avion
+const shellAt = (target, along, k, out = new THREE.Vector3()) =>
+  out.copy(target).addScaledVector(along, -3 * (1 - k) ** 1.7).setY(0.25 + (A.airstrike.planeHeight - 0.45) * (1 - k * k));
+
 class Airstrike {
   constructor(scene, colliders, owner, pos) {
     Object.assign(this, { scene, colliders, owner, pos, time: 0, exploded: false, smokeIn: 0, trailIn: 0, inside: null });
-    this.along = room.width >= room.length ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, -1); // sens du vol
+    this.along = flightLine();
     this.group = new THREE.Group();
     scene.add(this.group);
 
@@ -221,7 +237,7 @@ class Airstrike {
       const k = (t - drop) / S.fallTime;
       if (!this.shell.visible) sfx.play('bomb', this.pos, { rate: 0.52 / S.fallTime });
       this.shell.visible = true;
-      this.shell.position.copy(this.pos).addScaledVector(this.along, -3 * (1 - k) ** 1.7).setY(0.25 + (S.planeHeight - 0.45) * (1 - k * k));
+      shellAt(this.pos, this.along, k, this.shell.position);
       this.shell.rotation.set(0, this.plane.group.rotation.y, (Math.PI / 2) * (1 - k) ** 0.8 + 0.12);
       this.shell.rotateY(t * 5);
     }

@@ -226,7 +226,7 @@ export class HuguesAbilities {
 
   update(dt, input) {
     const { ctx } = this;
-    const clicks = input?.consumeClicks?.() ?? 0; // clics depuis l'image précédente
+    const { clicks } = ctx; // clics depuis l'image précédente (sauf celui qui vient de lancer une capacité visée)
     if (this.holdFire && !input?.mouseDown) this.holdFire = false;
     if (this.choosing) this.updateChoice(clicks);
 
@@ -259,7 +259,7 @@ export class HuguesAbilities {
       urgent = left <= 3;
       team = s.colors.team; // consigne à la couleur de ses pinces
     }
-    ctx.ui.setTask(task, urgent, team);
+    ctx.ui.setTask(task ?? ctx.aiming.hint, urgent, team);
     ctx.ui.setUntie(s?.state === 'tied' ? { progress: s.progress, left: E.maxTied - (now() - s.tiedAt) } : null);
   }
 
