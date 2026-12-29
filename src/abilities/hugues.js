@@ -470,6 +470,7 @@ class FloorPliers {
         this.height = 0.018;
         this.speed *= -0.32;
         this.spin *= 0.45;
+        sfx.play('plierFall', this.pos, { strength: [1, 0.5, 0.25][this.bounces] });
         if (this.bounces === 0) effects.sparks(this.pos.clone().setY(0.03), { count: 3, speed: 1.6, life: 0.2, size: 0.0025 });
         if (++this.bounces === 3) item.rotation.x = 0;
       }

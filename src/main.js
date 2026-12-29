@@ -112,6 +112,7 @@ arena.onChange = (r) => {
   sun.position.set(...light.sunPosition);
   viewmodel.setLight(light);
   effects.setRoom(r);
+  sfx.setRoom(); // chaque salle a son écho
 };
 arena.use('arena');
 const input = new Input(renderer.domElement);
@@ -385,7 +386,7 @@ function loop() {
   combat.update(dt, input);
   abilities.update(dt, input);
   effects.update(dt);
-  sfx.update();
+  sfx.update(dt);
   viewmodel.update(dt, {
     speed: Math.hypot(player.velocity.x, player.velocity.z) * (player.onGround ? 1 : 0.2),
     charge: combat.charge,

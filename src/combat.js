@@ -180,7 +180,7 @@ export class Combat {
     });
     p.boost = this.damageDealt(msg.id); // décidé au moment du tir
     this.projectiles.set(p.pid, p);
-    sfx.play(msg.w, p.pos.clone());
+    sfx.play(msg.w, p.pos, { strength: msg.w === 'slingshot' ? 0.45 + 0.6 * p.charge : 1 });
     if (msg.id === this.myId) this.viewmodel?.kick(); // recul de l'arme
     this.remotes.get(msg.id)?.playShot(msg.w);        // animation de tir du tireur
   }
@@ -188,7 +188,10 @@ export class Combat {
   removeProjectile(pid) {
     const p = this.projectiles.get(pid);
     if (!p) return;
-    if (p.weapon === 'boomerang') this.remotes.get(p.owner)?.weaponBack(); // revenu dans la main
+    if (p.weapon === 'boomerang') { // revenu dans la main
+      this.remotes.get(p.owner)?.weaponBack();
+      if (p.caught) sfx.play('catch', p.pos);
+    }
     p.dispose();
     this.projectiles.delete(pid);
     if (pid === this.boomerangOut) this.boomerangOut = null;
@@ -360,7 +363,11 @@ export class Combat {
         // Il part en fumée, dans une dernière décharge
         const pos = this.positionOf(msg.victim);
         if (pos) effects.vanish(pos);
-        sfx.play(msg.victim === this.myId ? 'death' : msg.killer === this.myId ? 'kill' : 'impact', pos);
+        if (msg.victim === this.myId) sfx.play('death');
+        else {
+          sfx.play('vanish', pos);
+          if (msg.killer === this.myId) sfx.play('kill');
+        }
       }
         this.alive.set(msg.victim, false);
         if (msg.victim === this.myId) {

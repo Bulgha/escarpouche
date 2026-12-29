@@ -115,8 +115,6 @@ export class ArthurAbilities {
     const { ctx } = this;
     switch (msg.a) {
       case 'airstrike':
-        sfx.play('marker', at);
-        sfx.play('plane', at);
         this.strikes.push(new Airstrike(ctx.scene, ctx.colliders, msg.id, at));
         break;
       case 'wig': {
@@ -205,6 +203,8 @@ class Airstrike {
     this.plane = new Plane();
     this.plane.group.rotation.y = Math.atan2(-this.along.z, this.along.x);
     this.group.add(this.plane.group);
+    sfx.play('flare', pos, { seconds: A.airstrike.delay }); // le fumigène siffle jusqu'à l'impact
+    this.engine = sfx.loop('plane', pos, { doppler: true, vol: 0 });
     this.shell = prop('Bombe') ?? simpleShell();
     this.shell.visible = false;
     this.group.add(this.shell);
@@ -219,6 +219,7 @@ class Airstrike {
     this.fly(dt, ahead, S.planeHeight + 0.12 * Math.sin(t * 2.1));
     if (t >= drop && t < S.delay) {
       const k = (t - drop) / S.fallTime;
+      if (!this.shell.visible) sfx.play('bomb', this.pos, { rate: 0.52 / S.fallTime });
       this.shell.visible = true;
       this.shell.position.copy(this.pos).addScaledVector(this.along, -3 * (1 - k) ** 1.7).setY(0.25 + (S.planeHeight - 0.45) * (1 - k * k));
       this.shell.rotation.set(0, this.plane.group.rotation.y, (Math.PI / 2) * (1 - k) ** 0.8 + 0.12);
@@ -257,6 +258,10 @@ class Airstrike {
   fly(dt, ahead, height) {
     const { group } = this.plane, at = this.pos.clone().addScaledVector(this.along, ahead).setY(height);
     group.position.copy(at);
+    // On l'entend arriver derrière le mur, passer, puis s'éloigner
+    const gap = Math.max(Math.abs(at.x) - room.width / 2, Math.abs(at.z) - room.length / 2, 0);
+    this.engine.pos.copy(at);
+    this.engine.vol = Math.min(1, this.time * 3) * Math.exp(-gap / 7);
     const over = 0.3, inside = Math.abs(at.x) < room.width / 2 + over && Math.abs(at.z) < room.length / 2 + over
       && !this.colliders.some((c) => c.containsPoint(at));
     if (this.inside !== null && inside !== this.inside) this.pierce(at, inside ? 1 : -1);
@@ -293,6 +298,7 @@ class Airstrike {
 
   dispose() {
     this.flare.stop();
+    this.engine.stop();
     this.scene.remove(this.group);
     disposeTree(this.group);
   }

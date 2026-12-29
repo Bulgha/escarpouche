@@ -195,7 +195,6 @@ export class Generator {
     this.light = lights.hold(pos.clone().setY(pos.y + AXIS), { color: BLUE, power: 0, reach: 9 });
     this.mouth = sprites.add({ kind: GLOW, pos: this.world(0, TERMINAL[1], 0.06), color: 0x9db8ff, size: 0.34, life: Infinity, opacity: 0 });
     this.findEnd();
-    this.hum = sfx.hum(pos.clone().setY(1)); // bourdonnement continu, plus fort quand on s'approche
   }
 
   // Le modèle détaillé, ou une boîte tant qu'il n'est pas chargé
@@ -249,6 +248,9 @@ export class Generator {
     this.uniforms.uFront.value = Math.max(0, t - 0.32) * 26; // il traverse la salle
     this.mouth.opacity = on * (1.1 + 0.25 * Math.sin(t * 23));
     if (!on) return;
+    // Il ronronne à 50 Hz, et le signal grésille là où il s'écrase
+    this.hum ??= sfx.loop('hum', this.pos.clone().setY(this.pos.y + AXIS));
+    if (this.end && this.uniforms.uFront.value > this.length) this.fry ??= sfx.loop('sizzle', this.end.point, { vol: 0.8 });
     this.glow(on);
     if (this.uniforms.uFront.value > this.length) this.crackle(dt);
   }
@@ -329,7 +331,8 @@ export class Generator {
     disposeTree(this.group);
     this.light.stop();
     if (this.mouth) this.mouth.life = 0;
-    this.hum.stop();
+    this.hum?.stop();
+    this.fry?.stop();
     const i = this.colliders.indexOf(this.collider);
     if (i >= 0) this.colliders.splice(i, 1);
   }

@@ -117,6 +117,9 @@ export class Projectile {
       this.sparkTimer = 0;
     }
     if (this.weapon === 'coax') this.cable = new WhipCable(scene, this.mesh); // entre la main du lanceur et le bout
+    // En vol, on l'entend passer : les pales du boomerang, le grésillement du condensateur
+    if (this.weapon === 'boomerang') this.sound = sfx.loop('boomerangFly', this.pos, { doppler: true });
+    if (this.weapon === 'capacitor') this.sound = sfx.loop('sizzle', this.pos);
   }
 
   // Dégâts infligés (calculés par l'hôte). Condensateur : dégâts au centre de l'explosion.
@@ -136,7 +139,7 @@ export class Projectile {
   retract() {
     if (this.returning) return;
     this.returning = true;
-    sfx.play('coaxCrack', this.pos.clone());
+    sfx.play('coaxCrack', this.pos);
   }
 
   // ownerPos : position actuelle du lanceur (retour du boomerang)
@@ -194,6 +197,7 @@ export class Projectile {
     this.prev.copy(this.pos);
     const touched = this.move(dt, colliders); // avance, jusqu'au décor s'il est sur le trajet
     this.mesh.position.copy(this.pos);
+    this.sound?.pos.copy(this.pos);
     if (this.weapon === 'capacitor') {
       this.mesh.rotateOnAxis(this.spinAxis, dt * 13);
     } else if (this.weapon === 'coax') {
@@ -273,7 +277,7 @@ export class Projectile {
 
   bounced() {
     this.bounces = (this.bounces ?? 0) + 1;
-    sfx.play('impact', this.pos.clone());
+    sfx.play('impact', this.pos, { kind: 'can', strength: 0.8 });
     if (this.bounces > 4) this.detonate(); // sécurité : coincé entre deux murs
   }
 
@@ -282,7 +286,7 @@ export class Projectile {
     const dart = this.weapon === 'blowgun';
     const { kind } = effects.impact(this.pos, this.vel, { strength, mark: strength > 0.42 ? 'dent' : null });
     if (dart) effects.stickDart(this.pos, this.vel);
-    sfx.play('impact', this.pos.clone(), { kind, strength });
+    sfx.play('impact', this.pos, { kind, strength });
   }
 
   hitsWorld(colliders) {
@@ -315,5 +319,6 @@ export class Projectile {
   dispose() {
     this.scene.remove(this.mesh); // (formes et matières partagées : gardées)
     this.cable?.dispose();
+    this.sound?.stop();
   }
 }

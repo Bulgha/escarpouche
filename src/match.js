@@ -27,6 +27,7 @@
 import { CONFIG } from './config.js';
 import { CHARACTERS, DEFAULT_CHARACTER } from './characters.js';
 import { sfx } from './audio.js';
+import { effects } from './effects.js';
 import { teams, teamOf, sameTeam, membersOf, setTeams, TEAM_INFO } from './teams.js';
 import { names, nameOf, setNames, cleanName } from './names.js';
 
@@ -312,6 +313,7 @@ export class Match {
   resetRound() {
     this.combat.reset();
     this.abilities?.reset();
+    effects.clear(); // ni fumée, ni éclats, ni marques de la manche d'avant
     this.player.respawn(this.spawnFor(this.myId));
     for (const r of this.remotes.values()) r.setAlive(true);
     this.ui.hideVictory();

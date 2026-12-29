@@ -361,7 +361,7 @@ class PeeStream {
   constructor(scene, owner, mine) {
     Object.assign(this, { scene, owner, age: 0, tickTimer: 0, emit: 0, steamIn: 0, splashIn: 0, puddleIn: 0 });
     this.jet = new Jet(scene, { color: LIQUID, radius: 0.017, opacity: 0.62, near: mine ? 0.62 : 0.1 });
-    this.sound = sfx.stream(new THREE.Vector3());
+    this.sound = sfx.loop('stream', new THREE.Vector3());
   }
 
   update(dt, aim, colliders, bodies) {

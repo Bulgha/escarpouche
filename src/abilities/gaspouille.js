@@ -125,7 +125,7 @@ export class GaspouilleAbilities {
         const k = this.kids.get(msg.kid);
         if (k) {
           debris.throw('shard', k.pos.clone().setY(k.pos.y + 0.8), { count: 14, speed: 3, size: [0.015, 0.05], colors: [0xff4fa0, 0xffffff, 0xff8cc2] });
-          sfx.play('pop', k.pos.clone());
+          sfx.play('candy', k.pos.clone().setY(k.pos.y + 0.8));
         }
         this.sendAway(msg.kid);
         // Le tir s'arrête sur l'enfant (le boomerang repart vers son lanceur, le câble revient
@@ -389,7 +389,9 @@ class Kid {
     root.rotation.y = this.yaw;
     this.speed = this.speed * 0.8 + (dt > 0 ? moved / dt : 0) * 0.2;
     // Marche
+    const stride = Math.floor(this.walk / Math.PI);
     this.walk += dt * (6 + this.speed * 2);
+    if (this.speed > 1 && Math.floor(this.walk / Math.PI) !== stride) sfx.play('kidStep', this.pos, { strength: Math.min(1, 0.4 + this.speed * 0.12) });
     const sw = Math.sin(this.walk) * 0.8 * Math.min(1, this.speed / 3);
     this.avatar.legs[0].rotation.x = sw;
     this.avatar.legs[1].rotation.x = -sw;

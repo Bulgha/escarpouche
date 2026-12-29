@@ -231,7 +231,8 @@ export class VictorAbilities {
           ctx.hideIcon(msg.id, 'question');
           ctx.showIcon(msg.id, msg.ok ? 'right' : 'wrong', msg.ok ? 1.5 : Q.penalty);
         }
-        sfx.play(msg.ok ? 'right' : 'wrong', msg.id === ctx.myId ? null : ctx.combat.positionOf(msg.id)?.clone());
+        sfx.play(msg.ok ? 'right' : 'wrong', msg.id === ctx.myId ? null : ctx.combat.positionOf(msg.id));
+        if (!msg.ok && msg.id === ctx.myId) sfx.play('crt', null, { delay: 0.12 }); // la vue s'écrase comme un vieil écran
         break;
       case 'scarf':
         this.scarves.get(msg.id)?.dispose();

@@ -74,7 +74,7 @@ export class GillesAbilities {
       default:
         return;
     }
-    sfx.play(msg.a, me ? null : ctx.combat.positionOf(msg.id)?.clone());
+    sfx.play(msg.a, me ? null : ctx.combat.positionOf(msg.id), { seconds: G[msg.a].duration });
   }
 
   feetOf(id) { return id === this.ctx.myId ? this.ctx.player.position : this.ctx.remotes.get(id)?.group.position; }
