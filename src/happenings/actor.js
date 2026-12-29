@@ -67,14 +67,15 @@ export class Actor {
     const ghosts = [];
     model.traverse((o) => {
       if (!o.isSkinnedMesh) return;
-      const { name } = o.material;
+      const { name, transparent, alphaTest } = o.material;
+      const solid = !transparent && name !== 'Ruban'; // ni les cils, ni les verres de lunettes, ni le ruban adhésif
       o.frustumCulled = false; // ses os l'emmènent loin de l'origine
-      o.castShadow = !/^(Poils|Ruban)/.test(name);
+      o.castShadow = solid;
       o.receiveShadow = true;
       o.renderOrder = 2;
-      if (o.material.alphaTest) Object.assign(o.material, { alphaTest: CUT, alphaToCoverage: true });
+      if (alphaTest) Object.assign(o.material, { alphaTest: CUT, alphaToCoverage: true });
       if (o.morphTargetDictionary) this.meshes.push(o);
-      if (/^Opaque/.test(name)) ghosts.push(o);
+      if (solid && !alphaTest) ghosts.push(o);
     });
     for (const o of ghosts) {
       const copy = new THREE.SkinnedMesh(o.geometry, ghost);
@@ -122,8 +123,8 @@ export class Actor {
     this.playing = name;
   }
 
-  // ghost : montrer sa silhouette à travers ce qui le cache
-  update(dt, { ghost: shown = false } = {}) {
+  // ghost : à quel point montrer sa silhouette à travers ce qui le cache (de 0 à 1)
+  update(dt, { ghost: shown = 0 } = {}) {
     if (!this.group.visible) return;
     if (this.playing) this.actions[this.playing].time = Math.min(this.at, this.duration[this.playing]) - dt;
     this.mixer.update(dt);
@@ -142,7 +143,7 @@ export class Actor {
       if (i !== undefined) mesh.morphTargetInfluences[i] = this.shape[name];
     }
     const { uAlpha } = ghost.uniforms;
-    uAlpha.value += ((shown ? 0.7 : 0) - uAlpha.value) * (1 - Math.exp(-5 * dt));
+    uAlpha.value += (0.7 * shown - uAlpha.value) * (1 - Math.exp(-5 * dt));
   }
 
   // Tourne le cou et la tête vers `gaze`, par-dessus le mouvement

@@ -70,7 +70,7 @@ export class RouxScene {
     else if (t >= ENTER) actor.play('Arrive', { at: t - ENTER, fade: 0 });
     actor.gaze = this.talking ? this.nearest() : null;
     this.talk(dt, t);
-    actor.update(dt, { ghost: this.watched && t > AJAR && host.hides(this.head) });
+    actor.update(dt, { ghost: this.watched && t > AJAR && host.hides(this.head) ? 1 : 0 });
     actor.steps((pos) => sfx.play('heel', pos, { strength: t < TALK || t > gone + 1 ? 1 : 0.5 }));
     // On regarde la porte, puis son visage
     if (t > AJAR + 0.25 && actor.headAt(face)) this.head.copy(face).setY(face.y - 0.1);

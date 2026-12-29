@@ -69,7 +69,7 @@ export class VictorScene {
     if (!actor.ready) return;
     actor.show(k >= 0 && k < AT.end);
     actor.play('Tiktok', { at: k });
-    actor.update(dt, { ghost: this.watched && host.hides(this.center, through) });
+    actor.update(dt, { ghost: !this.watched ? 0 : host.hides(this.center, through) ? 1 : 0.5 }); // les écrans d'ordinateur le cachent souvent
     actor.steps((pos) => sfx.play('sneaker', pos, { strength: k > AT.sprint ? 1.1 : 0.7 }), this.center.z > 6.2 ? FLOOR : 0);
     this.hold(dt, k);
     this.sounds(k, at);
