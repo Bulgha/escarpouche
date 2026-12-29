@@ -95,13 +95,14 @@ class Effects {
   }
 
   // Gouttes de liquide ; base : vitesse commune à toutes ; onHit(position, axe) quand l'une touche quelque chose
-  drops(pos, { count = 10, speed = 3, dir = UP, spread = 1, base = null, color = 0xdfe8ee, size = 0.008, life = 1.2, opacity = 0.75, onHit = null, stretch = 0.02 } = {}) {
+  drops(pos, { count = 10, speed = 3, dir = UP, spread = 1, base = null, color = 0xdfe8ee, size = 0.005, life = 1.2, opacity = 0.75, onHit = null, stretch = 0.02 } = {}) {
     for (let i = 0; i < count; i++) {
       const vel = around(dir, spread).multiplyScalar(speed * rand(0.3, 1.15));
       if (base) vel.add(base);
       sprites.add({
-        kind: DROP, pos, vel, color, size: size * rand(0.5, 1.5), life, gravity: 9.8,
-        opacity, stretch, bounce: 0, onHit: (p, axis) => { p.age = p.life; onHit?.(p.pos, axis); },
+        kind: DROP, pos, vel, color, life, gravity: 9.8, opacity, stretch, bounce: 0,
+        size: size * (0.5 + 1.6 * Math.random() ** 3), // surtout des petites, quelques grosses
+        onHit: (p, axis) => { p.age = p.life; onHit?.(p.pos, axis); },
       });
     }
   }

@@ -320,7 +320,7 @@ class JagerBottle {
     debris.throw('strip', p, { count: 5, speed: 3, size: [0.03, 0.06], colors: [0xf08a34, 0xe8761c], dir: out, spread: 0.9 });
     debris.throw('chunk', p, { count: 1, speed: 4, size: [0.05, 0.055], colors: [0xf07a1a], dir: out, spread: 0.6, rest: 12 });
     effects.drops(p, {
-      count: 110, speed: 5, dir: out, spread: 0.95, color: LIQUEUR, size: 0.013, opacity: 0.85, stretch: 0.03,
+      count: 150, speed: 5, dir: out, spread: 0.95, color: LIQUEUR, size: 0.007, opacity: 0.9, stretch: 0.025,
       onHit: (at, axis) => axis === 'y+' && Math.random() < 0.35 && decals.puddle(at, UP, 0.06 + Math.random() * 0.16, { color: LIQUEUR, opacity: 0.75, life: 9, spread: 0.12 }),
     });
     effects.puff(p, { count: 5, tint: 0xc9a27c, size: 0.16, grow: 0.7, life: 0.7, opacity: 0.4, vel: out.clone().multiplyScalar(1.4), rise: 0.1, spread: 0.12, frames: [8, 60] });
@@ -376,7 +376,7 @@ class PeeStream {
     for (; this.emit >= 1; this.emit--) {
       const s = slices[Math.floor(Math.random() * slices.length)];
       if (!s || s.hit || Math.random() > s.age * 2.4) continue;
-      effects.drops(s.pos, { count: 1, speed: 0.5, color: LIQUID, size: 0.008, opacity: 0.75, life: 1, base: s.vel });
+      effects.drops(s.pos, { count: 1, speed: 0.5, color: LIQUID, size: 0.006, opacity: 0.8, life: 1, base: s.vel });
     }
     // Un peu de vapeur le long du jet
     this.steamIn -= dt;
@@ -393,7 +393,7 @@ class PeeStream {
     const back = tmp.copy(vel).normalize().negate();
     const floor = !body && pos.y < 0.03, at = pos.clone().addScaledVector(back, 0.05);
     if (floor) at.setY(0.02);
-    effects.drops(at, { count: 4, speed: 1.9, dir: floor ? UP : back, spread: 0.9, color: LIQUID, size: 0.007, opacity: 0.75, life: 0.5 });
+    effects.drops(at, { count: 4, speed: 1.9, dir: floor ? UP : back, spread: 0.9, color: LIQUID, size: 0.005, opacity: 0.8, life: 0.5 });
     if (this.puddleIn > 0) return;
     this.puddleIn = 0.16;
     effects.puff(at, { tint: 0xf3efe4, size: 0.11, grow: 0.42, life: 1, opacity: 0.2, rise: 0.55, spread: 0.04 });

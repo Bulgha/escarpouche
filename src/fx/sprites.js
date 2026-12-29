@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { fxImage } from './props.js';
 import { lights } from './lights.js';
 import { collide } from './physics.js';
+import { room } from '../map.js';
 import { SHINE } from './environment.js';
 
 export const GLOW = 0, STREAK = 1, VAPOR = 2, FIREBALL = 3, DROP = 4;
@@ -24,19 +25,23 @@ const VERTEX = /* glsl */`
   attribute vec4 aAxis;  // traînée : demi-longueur orientée ; fumée : angle dans w ; boule : demi-tailles
   attribute vec4 aColor;
   attribute vec4 aData;  // sorte, image de l'animation, feu, hasard
+  uniform float uCeiling;
   varying vec2 vP;
   varying vec4 vColor;
-  varying vec4 vData;
+  varying vec4 vData;    // …pour une goutte, le feu est remplacé par sa rondeur (1 = ronde, 0 = long filet)
   varying float vFar;
+  varying float vUnder;  // distance au plafond
   void main() {
     vec2 p = position.xy;
     vec3 centre = aPos.xyz, world;
     float kind = aData.x;
+    vData = aData;
     if (${is(STREAK)} || ${is(DROP)}) {
       vec3 axis = aAxis.xyz;
       float len = max(length(axis), 1e-4);
       vec3 side = normalize(cross(axis / len, cameraPosition - centre) + vec3(1e-6));
       world = centre + axis * p.y * (1.0 + aPos.w / len) + side * p.x * aPos.w;
+      if (${is(DROP)}) vData.z = aPos.w / (len + aPos.w);
     } else if (${is(FIREBALL)}) {
       vec3 look = cameraPosition - centre;
       vec3 side = normalize(vec3(look.z, 0.0, -look.x) + vec3(1e-5, 0.0, 0.0));
@@ -49,7 +54,7 @@ const VERTEX = /* glsl */`
     }
     vP = p;
     vColor = aColor;
-    vData = aData;
+    vUnder = uCeiling - world.y;
     vec4 view = viewMatrix * vec4(world, 1.0);
     vFar = -view.z;
     gl_Position = projectionMatrix * view;
@@ -63,6 +68,7 @@ const FRAGMENT = /* glsl */`
   varying vec4 vColor;
   varying vec4 vData;
   varying float vFar;
+  varying float vUnder;
 
   vec4 cell(sampler2D sheet, vec2 uv, float f, vec2 edge) {
     vec2 c = vec2(mod(f, 8.0), floor(f / 8.0));
@@ -91,12 +97,14 @@ const FRAGMENT = /* glsl */`
       float g = across * across * tail;
       color = vec4(shine((vColor.rgb + pow(g, 6.0)) * vColor.a * g), 0.0);
     } else if (${is(DROP)}) {
-      if (r > 1.0) discard;
-      float h = sqrt(1.0 - r * r);
-      vec3 n = vec3(vP, h);
-      float glint = pow(max(dot(n, normalize(vec3(-0.35, 0.55, 0.75))), 0.0), 40.0);
-      float a = vColor.a * mix(0.95, 0.45, h) * smoothstep(1.0, 0.8, r);
-      color = vec4(screen(vColor.rgb * (0.55 + 0.6 * h)) * a + shine(vec3(glint * vColor.a * 0.9)), a);
+      // Lente, elle est ronde comme une lentille ; rapide, c'est un filet que la vitesse étire et rend flou aux deux bouts
+      float ball = sqrt(max(0.0, 1.0 - r * r)), thread = sqrt(max(0.0, 1.0 - vP.x * vP.x)) * smoothstep(1.0, 0.2, abs(vP.y));
+      float is_round = smoothstep(0.3, 0.8, vData.z), h = mix(thread, ball, is_round);
+      if (h < 0.01) discard;
+      vec3 n = normalize(vec3(vP.x, vP.y * is_round, h));
+      float glint = pow(max(dot(n, normalize(vec3(-0.35, 0.55 * is_round, 0.75))), 0.0), mix(18.0, 40.0, is_round)) * h;
+      float a = vColor.a * mix(thread * 0.8, mix(0.95, 0.45, ball) * smoothstep(1.0, 0.8, r), is_round) * smoothstep(0.3, 1.0, vFar);
+      color = vec4(screen(vColor.rgb * (0.55 + 0.6 * h)) * a + shine(vec3(glint * a * 0.9)), a);
     } else {
       vec2 uv = vec2(vP.x, -vP.y) * 0.5 + 0.5;
       // Un peu de détail en plus de près : la simulation est ondulée et creusée par un bruit
@@ -110,11 +118,14 @@ const FRAGMENT = /* glsl */`
         float scene = uRange.x * uRange.y / (uRange.y - z * (uRange.y - uRange.x));
         soft = smoothstep(0.0, ${is(FIREBALL)} ? 0.7 : 0.35, scene - vFar);
       }
-      if (${is(VAPOR)}) body *= 1.0 - smoothstep(0.8, 1.0, r);
-      else body *= smoothstep(1.0, 0.8, abs(vP.x)) * smoothstep(1.0, 0.7, vP.y); // la fumée se fond dans celle du plafond
+      // Elle s'étale sous le plafond et s'effiloche au bord de son image : on n'en devine jamais le cadre
+      float ragged = (texture2D(uNoise, uv * vec2(1.1, 0.6) + vData.w * 3.0).b - 0.5) * 0.6, inside;
+      if (${is(VAPOR)}) inside = (1.0 - smoothstep(0.8, 1.0, r)) * smoothstep(0.0, 0.45, vUnder + ragged * 0.4);
+      else inside = smoothstep(1.0, 0.68, abs(vP.x) + ragged) * smoothstep(1.0, 0.62, vP.y + ragged);
+      body *= inside;
       float a = body * vColor.a * soft * near;
       vec3 light = 1.05 * s.r + 0.5 * s.g * vec3(0.86, 0.93, 1.0);
-      color = vec4(screen(vColor.rgb * light) * a + screen(fire(s.b * (0.75 + 0.5 * n.a) * vData.z) * soft * near * smoothstep(1.0, 0.85, vP.y)), a);
+      color = vec4(screen(vColor.rgb * light) * a + screen(fire(s.b * (0.75 + 0.5 * n.a) * vData.z) * soft * near * inside), a);
     }
     if (color.a + max(color.r, max(color.g, color.b)) < 0.002) discard;
     gl_FragColor = color;
@@ -141,7 +152,7 @@ class Sprites {
       uFire: { value: fxImage('boule.webp', { mipmaps: false }) },
       uNoise: { value: makeNoise() },
       uDepth: { value: null }, uSoft: { value: 0 },
-      uScreen: { value: new THREE.Vector2(1, 1) }, uRange: { value: new THREE.Vector2(0.05, 200) },
+      uScreen: { value: new THREE.Vector2(1, 1) }, uRange: { value: new THREE.Vector2(0.05, 200) }, uCeiling: { value: 4 },
     };
     this.mesh = new THREE.Mesh(geo, new THREE.ShaderMaterial({
       uniforms: this.uniforms, vertexShader: VERTEX, fragmentShader: FRAGMENT,
@@ -206,6 +217,7 @@ class Sprites {
   write() {
     const { aPos, aAxis, aColor, aData } = this.attributes;
     let i = 0;
+    this.uniforms.uCeiling.value = room.wallHeight;
     for (const p of this.list) {
       if (p.age < 0) continue;
       const k = p.age / p.life, o = i * 4;
@@ -214,7 +226,7 @@ class Sprites {
       let f = 0;
       const c = tmpColor.copy(p.color);
       if (p.kind === STREAK || p.kind === DROP) {
-        const v = p.axis ?? p.vel, s = p.axis ? 1 : p.stretch / 2;
+        const v = p.axis ?? p.vel, s = p.axis ? 1 : Math.max(p.stretch, 0.002) / 2; // (jamais zéro : sinon une bulle ronde n'aurait pas de hauteur)
         aAxis.array.set([v.x * s, v.y * s, v.z * s, 0], o);
         alpha *= p.kind === DROP ? Math.min(1, (1 - k) * 5) : 1 - k * k;
         if (p.kind === DROP) c.multiply(this.ambient);

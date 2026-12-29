@@ -261,7 +261,7 @@ class Glass {
     debris.throw('shard', p, { count: 34, speed: 2.8, size: [0.018, 0.075], colors: [0xdff1f6, 0xf4fbff, 0xc6e4ec], spread: 0.9 });
     debris.throw('chunk', p, { count: 5, speed: 1.9, size: [0.045, 0.06], colors: [0xe6f3fa], spread: 0.7, bounce: 0.2 });
     debris.throw('chunk', p, { count: 2, speed: 2.4, size: [0.16, 0.2], colors: [0xff4f96, 0xffffff], slim: 0.09, spread: 0.6 });
-    effects.drops(p, { count: 46, speed: 3.1, color: COCKTAIL, size: 0.011, opacity: 0.7, spread: 0.85, onHit: (at, axis) => axis === 'y+' && Math.random() < 0.3 && decals.puddle(at, UP, 0.05 + Math.random() * 0.09, { color: COCKTAIL, opacity: 0.4, spread: 0.12 }) });
+    effects.drops(p, { count: 70, speed: 3.1, color: COCKTAIL, size: 0.006, opacity: 0.8, spread: 0.85, onHit: (at, axis) => axis === 'y+' && Math.random() < 0.3 && decals.puddle(at, UP, 0.05 + Math.random() * 0.09, { color: COCKTAIL, opacity: 0.4, spread: 0.12 }) });
     decals.puddle(floor, UP, 1.25, { color: COCKTAIL, opacity: 0.45, life: 11, spread: 0.6 });
   }
 
