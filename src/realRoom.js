@@ -271,13 +271,11 @@ const FRAGMENT_LIGHT = /* glsl */`
     vec3 radiance = reflections(inverseTransformDirection(bounce, viewMatrix), material.roughness)
       * smoothstep(0.0, 0.42, dot(light, vec3(0.3, 0.5, 0.2)));
   #endif
-  // Lampes des attaques (explosion, arc électrique…), éteintes la plupart du temps
+  // Lampes des attaques (explosion, arc électrique…), la plus forte en premier, éteintes la plupart du temps
   #if NUM_POINT_LIGHTS > 0
-    for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
-      PointLight lamp = pointLights[i];
-      if (lamp.color.r + lamp.color.g + lamp.color.b == 0.0) continue;
+    if (pointLights[0].color != vec3(0.0)) for (int i = 0; i < NUM_POINT_LIGHTS; i++) {
       IncidentLight beam;
-      getPointLightInfo(lamp, geometryPosition, beam);
+      getPointLightInfo(pointLights[i], geometryPosition, beam);
       RE_Direct(beam, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
     }
   #endif`;

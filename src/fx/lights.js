@@ -8,6 +8,12 @@ import * as THREE from 'three';
 
 const COUNT = 3;
 
+// Une lampe éteinte ne doit rien coûter : les matières sautent tout le calcul quand la première, la plus forte,
+// est éteinte (même test dans realRoom.js)
+THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(
+  /#pragma unroll_loop_start\s+for \( int i = 0; i < NUM_POINT_LIGHTS;.*?#pragma unroll_loop_end/s,
+  (loop) => `if ( pointLights[ 0 ].color != vec3( 0.0 ) ) {\n${loop}\n}`);
+
 class Lights {
   init(scene, camera) {
     this.camera = camera;

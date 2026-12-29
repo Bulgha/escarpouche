@@ -21,17 +21,18 @@ const FRAGMENT = /* glsl */`
   uniform float uTime, uBlur, uDrool, uFrost, uDrunk, uMove, uHair, uLids, uHeight, uSpark;
   varying vec2 vUv;
 
-  // L'image, floue ou non (rayon en pixels) : les points clairs s'étalent en disques, comme hors de la mise au point
+  // L'image, floue ou non (rayon en pixels) : les points clairs s'étalent en disques, comme hors de la mise au point.
+  // Un petit flou se contente de quelques lectures ; le nombre varie en douceur (la dernière compte en partie)
   vec3 look(vec2 uv, float blur) {
-    if (blur < 0.6) return texture2D(uImage, uv).rgb;
+    if (blur < 0.6) return textureLod(uImage, uv, 0.0).rgb;
     vec3 sum = vec3(0.0);
-    float level = max(0.0, log2(blur * 0.32));
-    for (int i = 0; i < 18; i++) {
-      float r = sqrt((float(i) + 0.5) / 18.0), a = float(i) * 2.399963;
+    float level = max(0.0, log2(blur * 0.32)), count = clamp(blur * 1.6, 5.0, 18.0);
+    for (float i = 0.0; i < count; i++) {
+      float r = sqrt((i + 0.5) / count), a = i * 2.399963;
       vec3 c = textureLod(uImage, clamp(uv + vec2(cos(a), sin(a)) * r * blur / uSize, 0.001, 0.999), level).rgb;
-      sum += c * c;
+      sum += c * c * min(1.0, count - i);
     }
-    return sqrt(sum / 18.0);
+    return sqrt(sum / count);
   }
 
   // Ivresse : les deux yeux ne regardent plus au même endroit, et la salle tangue
@@ -44,60 +45,83 @@ const FRAGMENT = /* glsl */`
     p += vec2(sin(p.y * 5.0 + t * 1.9), sin(p.x * 4.0 - t * 1.5)) * 0.011 * k;
     uv = p * vec2(uSize.y / uSize.x, 1.0) + 0.5;
     vec2 gap = vec2(0.03 + 0.012 * sin(t * 1.7), 0.009 * sin(t * 1.1 + 0.8)) * k;
-    float edge = length(p);
-    float soft = blur + (1.5 + 5.0 * edge * edge) * k * uSize.y / 1080.0;
+    float edge = length(p), scale = uSize.y / 1080.0;
+    float soft = blur + (1.5 + 5.0 * edge * edge) * k * scale;
     vec3 left = look(uv - gap, soft), right = look(uv + gap, soft);
-    left.b = look(uv - gap * 1.12, soft).b;
-    right.r = look(uv + gap * 1.12, soft).r;
+    float fringe = 0.12 * smoothstep(8.0, 5.0, soft / scale); // franges colorées, perdues dans un grand flou
+    if (fringe > 0.0) {
+      left.b = look(uv - gap * (1.0 + fringe), soft).b;
+      right.r = look(uv + gap * (1.0 + fringe), soft).r;
+    }
     vec3 c = left * 0.54 + right * 0.46;
     float grey = dot(c, vec3(0.3, 0.6, 0.1));
     c = mix(vec3(grey), c, 1.0 + 0.3 * k) * mix(vec3(1.0), vec3(1.07, 0.97, 0.82), k);
     return c * (1.0 - 0.6 * k * smoothstep(0.45, 1.1, edge + 0.05 * sin(t * 2.1)));
   }
 
-  void main() {
-    vec2 uv = vUv;
-    vec3 color;
-    // Vue écrasée : le balayage vertical lâche, l'image s'effondre en une bande, comme sur un vieil écran
-    if (uHeight < 0.999) {
-      float y = (uv.y - 0.5) / uHeight, off = max(0.0, abs(y) - 0.5) * uHeight;
-      float inside = 1.0 - smoothstep(0.5, 0.5 + 1.5 / (uSize.y * uHeight), abs(y));
-      vec2 q = vec2(uv.x, clamp(y + 0.5, 0.004, 0.996));
-      vec2 fringe = vec2(1.6 / uSize.x * (1.0 + 2.0 * abs(uv.x - 0.5)), 0.0);
-      vec3 c = vec3(see(q + fringe, uBlur).r, see(q, uBlur).g, see(q - fringe, uBlur).b);
-      float lines = 0.9 + 0.1 * cos(uv.y * uSize.y * 2.0944);
-      vec3 halo = look(vec2(uv.x, 0.5), 60.0 * uSize.y / 1080.0) * (exp(-off * 26.0) * 0.2 + exp(-off * 90.0) * 0.25);
-      color = mix(halo + vec3(0.012, 0.010, 0.009), c * lines * (1.02 + uSpark * 1.6) + uSpark * 0.25, inside);
-      uv = vec2(uv.x, clamp(y + 0.5, 0.0, 1.0));
-    } else color = see(uv, uBlur);
+  // Vue écrasée : le balayage vertical lâche, l'image s'effondre en une bande, comme sur un vieil écran.
+  // y : hauteur dans la bande (de -0.5 à 0.5)
+  vec3 crushed(float y) {
+    float off = max(0.0, abs(y) - 0.5) * uHeight, inside = 1.0 - smoothstep(0.5, 0.5 + 1.5 / (uSize.y * uHeight), abs(y));
+    vec3 color = vec3(0.012, 0.010, 0.009);
+    if (inside < 1.0) color += look(vec2(vUv.x, 0.5), 60.0 * uSize.y / 1080.0) * (exp(-off * 26.0) * 0.2 + exp(-off * 90.0) * 0.25);
+    if (inside > 0.0) {
+      vec2 fringe = vec2(1.6 / uSize.x * (1.0 + 2.0 * abs(vUv.x - 0.5)), 0.0);
+      vec3 c = vec3(0.0);
+      float rows = uBlur > 0.6 || uDrunk > 0.003 ? 1.0 : 4.0; // chaque ligne de l'écran en résume plusieurs de l'image
+      for (float i = 0.5; i < rows; i++) {
+        vec2 q = vec2(vUv.x, clamp(y + 0.5 + (i / rows - 0.5) / (uSize.y * uHeight), 0.004, 0.996));
+        c += vec3(see(q + fringe, uBlur).r, see(q, uBlur).g, see(q - fringe, uBlur).b) / rows;
+      }
+      float lines = 0.9 + 0.1 * cos(vUv.y * uSize.y * 2.0944);
+      color = mix(color, c * lines * (1.02 + uSpark * 1.6) + uSpark * 0.25, inside);
+    }
+    return color;
+  }
 
-    // Givre : des fougères de glace gagnent l'écran depuis les bords ; on voit trouble au travers
-    if (uFrost > 0.003) {
-      vec4 f = texture2D(uFrostMap, vUv);
-      float order = (f.a - 0.25) / 0.75, there = smoothstep(order, order + 0.16, uFrost * 0.92);
+  // Givre : des fougères de glace gagnent l'écran depuis les bords ; on voit trouble au travers
+  vec3 frosted(vec3 color, vec2 uv) {
+    vec4 f = texture2D(uFrostMap, vUv);
+    float order = (f.a - 0.25) / 0.75, there = smoothstep(order, order + 0.16, uFrost * 0.92);
+    if (there > 0.0) {
       float ice = f.b * there;
       vec2 n = (f.rg * 2.0 - 1.0) * there;
       vec3 through = see(uv + n * 0.02, uBlur + 14.0 * smoothstep(0.0, 0.5, there * smoothstep(0.75, 0.2, order)) * uSize.y / 1080.0);
       float glint = pow(clamp(dot(normalize(vec3(n, 0.55)), normalize(vec3(-0.4, 0.7, 0.55))), 0.0, 1.0), 26.0) * ice;
       color = mix(color, through, min(1.0, there * smoothstep(0.85, 0.3, order) * 1.4));
       color = mix(color, vec3(0.80, 0.89, 0.97) * (0.62 + 0.45 * dot(through, vec3(0.33))), ice * 0.72) + glint * 0.5;
-      color = mix(color, color * vec3(0.86, 0.97, 1.1), uFrost * 0.7);
     }
+    return mix(color, color * vec3(0.86, 0.97, 1.1), uFrost * 0.7);
+  }
 
-    // Bave : un film épais coule du haut et déforme ce qu'il y a derrière, comme une lentille
-    if (uDrool > 0.003) {
-      vec2 at = vUv + vec2(0.0, 0.035 * uDrool);
-      vec4 d = texture2D(uDroolMap, at);
-      float order = (d.a - 0.25) / 0.75, there = smoothstep(order * 0.8, order * 0.8 + 0.1, uDrool);
-      float thick = d.b * there, body = smoothstep(0.02, 0.22, thick);
-      vec2 n = (d.rg * 2.0 - 1.0) * there;
-      vec3 through = see(clamp(uv - n * 0.11 * (0.4 + thick), 0.0, 1.0), uBlur * 0.5 + 2.0);
-      vec3 normal = normalize(vec3(n, sqrt(max(0.05, 1.0 - dot(n, n)))));
-      float glint = pow(max(0.0, dot(normal, normalize(vec3(-0.35, 0.75, 0.56)))), 48.0);
-      float rim = smoothstep(0.35, 0.95, length(n));
-      vec3 spit = through * mix(1.03, 0.6, rim) * 0.9 + vec3(0.085, 0.092, 0.09) * (1.0 - rim) + rim * smoothstep(0.1, 0.9, -n.y) * 0.32;
-      color = mix(color, spit, body) + glint * body * 0.85;
+  // Bave : un film épais coule du haut et déforme ce qu'il y a derrière, comme une lentille (couleur, opacité)
+  vec4 drool(vec2 uv) {
+    vec4 d = texture2D(uDroolMap, vUv + vec2(0.0, 0.035 * uDrool));
+    float order = (d.a - 0.25) / 0.75, there = smoothstep(order * 0.8, order * 0.8 + 0.1, uDrool);
+    float thick = d.b * there, body = smoothstep(0.02, 0.22, thick);
+    if (body == 0.0) return vec4(0.0);
+    vec2 n = (d.rg * 2.0 - 1.0) * there;
+    vec3 through = see(clamp(uv - n * 0.11 * (0.4 + thick), 0.0, 1.0), uBlur * 0.5 + 2.0);
+    vec3 normal = normalize(vec3(n, sqrt(max(0.05, 1.0 - dot(n, n)))));
+    float glint = pow(max(0.0, dot(normal, normalize(vec3(-0.35, 0.75, 0.56)))), 48.0);
+    float rim = smoothstep(0.35, 0.95, length(n));
+    vec3 spit = through * mix(1.03, 0.6, rim) * 0.9 + vec3(0.085, 0.092, 0.09) * (1.0 - rim) + rim * smoothstep(0.1, 0.9, -n.y) * 0.32;
+    return vec4(spit + glint * 0.85, body);
+  }
+
+  void main() {
+    vec2 uv = vUv;
+    bool flattened = uHeight < 0.999;
+    float y = (uv.y - 0.5) / uHeight;
+    if (flattened) uv.y = clamp(y + 0.5, 0.0, 1.0);
+
+    vec4 spit = uDrool > 0.003 ? drool(uv) : vec4(0.0);
+    vec3 color = vec3(0.0);
+    if (spit.a < 1.0) { // inutile de calculer ce que la bave cache
+      if (flattened) color = crushed(y); else color = see(uv, uBlur);
+      if (uFrost > 0.003) color = frosted(color, uv);
     }
+    color = mix(color, spit.rgb, spit.a);
 
     // Perruque : des mèches pendent devant les yeux, trop près pour être nettes
     if (uHair > 0.003) {
