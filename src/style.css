@@ -35,7 +35,7 @@ html, body {
 }
 body { font-size: 1.1rem; line-height: 1.35; }
 
-body > canvas { display: block; transition: transform 0.3s ease; } /* vue aplatie : l'image s'écrase en douceur */
+body > canvas { display: block; }
 
 .hidden { display: none !important; }
 .hidden-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }

@@ -5,6 +5,8 @@ Personnages (animés) — fabriqués par blender\animer.ps1 à partir des modèl
   arthur.glb       personnage Arthur
   gaspouille.glb   personnage Gaspouille
 Pour les refaire après avoir modifié un modèle d'origine, voir le README (section « Personnages animés »).
+Dans hugues.glb et gaspouille.glb, les épaules ont ensuite été recousues (le bras se détachait du corps quand il
+se lève) : si on refait ces fichiers, cette retouche est perdue.
 Julien, Mael, Victor et Gilles n'ont pas encore de modèle : ils ont une forme simple avec leur
 visage (photo pour Julien, Mael et Victor, dessin provisoire pour Gilles).
 
@@ -12,9 +14,10 @@ Vraie salle de TP (voir le README, section « Salles ») :
   salle_tp.glb            salles 113 et 112 et leur couloir, avec leur lumière
   salle_tp_reflets.webp   image de la salle, pour les reflets
 
-Objets facultatifs — dépose-les ici, le jeu les utilise à la place des formes simples :
+Attaques (voir le README, section « Des attaques réalistes »). Chaque objet est retrouvé par son nom (src/fx/props.js),
+en mètres, à sa vraie taille :
+  mains.glb        main droite avec son squelette (la gauche est son reflet) et manche du pull
+  armes.glb        lance-pierre, sarbacane, fléchette, boomerang, condensateur, câble coaxial
+  capacites.glb    pinces, chaise, cordes, avion, bombe, perruque, verre, sucette, bouteille, pancarte
   generateur.glb   générateur de tension de Hugues
-  pince.glb        pinces à ramasser de « Fin de séance » (Hugues) : Pince3D.step converti en .glb
-
-La taille des objets n'a pas d'importance : le jeu les met à la bonne échelle.
-Recharge la page après avoir ajouté un fichier.
+Si un de ces fichiers manque, le jeu garde des formes simples.

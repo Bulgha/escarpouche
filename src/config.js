@@ -186,7 +186,7 @@ export const CONFIG = {
         width: 0.25,           // épaisseur du jet pour toucher
       },
       jagerbomb: {
-        duration: 3,           // adversaires bourrés 3 s : écran qui clignote, souris inversée
+        duration: 3,           // adversaires bourrés 3 s : ils voient double, souris inversée
         radius: 4,             // zone autour de la bouteille éclatée (m)
         throwSpeed: 13,        // vitesse de la bouteille lancée (m/s)
         gravity: 14,           // elle retombe en cloche
