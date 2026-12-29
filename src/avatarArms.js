@@ -91,8 +91,8 @@ class Arm {
     this.pole = new THREE.Vector3(0.45 * side, -1, 0.25).normalize(); // le coude pend vers le bas et l'extérieur
   }
 
-  // Amène le poignet à une place (matrice, repère du personnage)
-  reach(target) {
+  // Amène le poignet à une place (matrice, repère du personnage). pole : de quel côté va le coude
+  reach(target, pole = this.pole) {
     const [upper, fore, wrist] = this.bones, base = within(upper.parent, this.root, m1);
     S.copy(upper.position).applyMatrix4(base);
     T.setFromMatrixPosition(target);
@@ -102,7 +102,7 @@ class Arm {
     D.normalize();
     T.copy(S).addScaledVector(D, d);
     const x = (a * a - b * b + d * d) / (2 * d);
-    P.copy(this.pole).addScaledVector(D, -this.pole.dot(D)).normalize();
+    P.copy(pole).addScaledVector(D, -pole.dot(D)).normalize();
     E.copy(S).addScaledVector(D, x).addScaledVector(P, Math.sqrt(Math.max(0, a * a - x * x)));
     this.aim(upper, 0, fore.position, base, v.subVectors(E, S));
     m2.copy(base).multiply(m3.compose(upper.position, upper.quaternion, upper.scale));
@@ -137,6 +137,7 @@ const GUARD = mirror(hand([0.22, -0.56, -0.25], [-0.3, -0.2, -1], [-1, -0.25, 0.
 const TIED = hand([0.13, -0.8, 0.13], [-0.35, -1, 0.2], [0.2, 0, 1]);                  // mains liées dans le dos
 const HANGING = hand([0.32, -0.84, -0.06], [0, -1, -0.12], [-1, 0, 0]);                // bras ballants
 const SIGN = place([0.03, -0.64, -0.3], [-5, 0, 3]);                                   // bas du manche de la pancarte
+const DRAWING = new THREE.Vector3(-1, -0.5, 0).normalize(); // lance-pierre : le coude gauche se lève, le bras passe devant la poitrine
 const undo = Object.fromEntries(Object.entries(HOLD).map(([k, m]) => [k, m.clone().invert()]));
 const SPOT = { right: place([0, 0, -0.05], [0, -38, -38]), left: place([0, 0, -0.17], [0, 34, 34]) }; // mains sur la sarbacane
 
@@ -167,7 +168,7 @@ export class AvatarArms {
 
   shoot(weapon) { if (weapon === 'throw') this.gesture = 0; else this.since = 0; }
 
-  put(arm, matrix) { arm.reach(matrix.multiply(this.unbone)); }
+  put(arm, matrix, pole) { arm.reach(matrix.multiply(this.unbone), pole); }
 
   // Comment le buste accompagne le geste : rotation (vers la gauche) en radians
   get twist() {
@@ -236,7 +237,7 @@ export class AvatarArms {
       const pull = new THREE.Matrix4().makeTranslation(-0.02, 0.02, -0.14 + 0.26 * tow.tug);
       left = mix(left, eyes.clone().multiply(pull).multiply(TOWING), smooth(tow.hold));
     }
-    this.put(this.left, left);
+    this.put(this.left, left, type === 'slingshot' ? DRAWING : undefined);
   }
 
   // Pancarte levée : le manche dans les deux mains, le panneau au-dessus de la tête, qui se balance avec les pas
