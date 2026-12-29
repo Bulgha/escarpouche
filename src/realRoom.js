@@ -6,6 +6,8 @@
 //   tout de suite : les murs et les meubles bloquent exactement aux mêmes endroits (SOLIDS, plus bas).
 // - La lumière de la salle est calculée d'avance et rangée dans le modèle : les lampes du jeu ne
 //   l'éclairent pas, elles n'y ajoutent que l'ombre des joueurs et des objets.
+// - Les fenêtres donnent sur le toit du bâtiment voisin, au soleil. Une fenêtre, la porte de la 113 et celle du
+//   bout du couloir s'ouvrent pour de vrai, pendant les happenings (voir happenings/openings.js).
 //
 // Ici les mesures sont celles du scan, en mètres : x de gauche (tableau blanc de la 113) à droite
 // (armoires de la 112), z du couloir vers les fenêtres. Tout est ensuite agrandi (CONFIG.realRoom.scale)
@@ -17,6 +19,7 @@ import { loadRoomModel } from './models.js';
 import { setRealReflections } from './fx/environment.js';
 import { prepareSurfaces } from './fx/surfaces.js';
 import { FX_LAYER } from './fx/sprites.js';
+import { Openings } from './happenings/openings.js';
 
 const CENTER = { x: 0.075, z: -0.2 }; // milieu de la salle, couloir compris
 
@@ -72,7 +75,10 @@ const SOLIDS = [
   [4.6, 5.04, 3.98, 4.47, 0.34, CARTON],
 ];
 
-// Construit la salle : { group, colliders } comme les autres (voir map.js)
+// Un endroit du scan (m), à sa place dans le jeu
+export const fromScan = (x, y, z) => new THREE.Vector3(x - CENTER.x, y, z - CENTER.z).multiplyScalar(CONFIG.realRoom.scale);
+
+// Construit la salle : { group, colliders } comme les autres (voir map.js), et ce qui s'y ouvre
 export function buildRealRoom({ scene, renderer, camera }, conf) {
   const group = new THREE.Group();
   group.scale.setScalar(conf.scale);
@@ -83,17 +89,19 @@ export function buildRealRoom({ scene, renderer, camera }, conf) {
   const colliders = SOLIDS.map(([x0, x1, z0, z1, top, , bottom = 0]) =>
     new THREE.Box3(new THREE.Vector3(x0, bottom, z0), new THREE.Vector3(x1, top, z1)).applyMatrix4(group.matrixWorld));
 
+  const openings = new Openings();
   const simple = simpleRoom();
   group.add(simple);
   loadRoomModel('salle_tp.glb', 'salle_tp_reflets.webp', async ({ scene: model }, reflections) => {
     prepare(model, reflections, group);
+    openings.bind(model);
     setRealReflections(reflections.image); // les objets brillants (armes, mains…) reflètent aussi cette salle
     await sendToGPU(model, { scene, renderer, camera });
     group.remove(simple);
     group.add(model);
     prepareSurfaces(); // les impacts se posent maintenant sur les vraies surfaces
   });
-  return { group, colliders };
+  return { group, colliders, openings };
 }
 
 // Version simple : une boîte par obstacle, et un sol
@@ -123,7 +131,8 @@ function prepare(model, reflections, group) {
   };
   model.traverse((o) => {
     if (!o.isMesh) return;
-    o.receiveShadow = true;
+    const outside = o.name.startsWith('Toit_'); // le toit voisin, au soleil
+    o.receiveShadow = !outside;
     if (o.material.transparent) { // les vitres avant les effets du jeu (fumée, zones…)
       o.renderOrder = -1;
       o.layers.set(FX_LAYER);
@@ -132,7 +141,7 @@ function prepare(model, reflections, group) {
     for (const [key, level] of [['map', 4], ['normalMap', 2], ['roughnessMap', 2]]) {
       if (o.material[key]) o.material[key].anisotropy = level;
     }
-    bakedLight(o.material, uniforms);
+    bakedLight(o.material, uniforms, outside);
   });
 }
 
@@ -160,8 +169,9 @@ async function sendToGPU(model, { scene, renderer, camera }) {
 // Ce calcul est refait pour chaque point de l'écran : il doit rester léger pour les ordinateurs portables.
 const MATTE = ['Crepi_Orange', 'Enduit_Orange', 'Plafond_Dalles', 'Toile_Ecran', 'Carton']; // aucun reflet visible
 
-function bakedLight(material, uniforms) {
+function bakedLight(material, uniforms, outside) {
   if (MATTE.includes(material.name)) material.defines = { ...material.defines, MATTE: '' };
+  if (outside) material.defines = { ...material.defines, OUTSIDE: '' };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
@@ -196,7 +206,7 @@ const FRAGMENT_TOOLS = /* glsl */`
 
   // Ombre des joueurs et des objets du jeu, de 0 (à l'ombre) à 1. Celle de Three.js fait 17 mesures partout ;
   // ici 5 suffisent, sauf sur le bord d'une ombre.
-  #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+  #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0 && !defined(OUTSIDE)
     float lit(vec2 p, float depth) {
       return step(depth, unpackRGBAToDepth(textureLod(directionalShadowMap[0], p, 0.0)));
     }
@@ -224,6 +234,9 @@ const FRAGMENT_TOOLS = /* glsl */`
 
   // Ce qu'on voit dans la direction dir depuis ce point : on cherche où le rayon touche les murs
   vec3 reflections(vec3 dir, float rough) {
+    #ifdef OUTSIDE // dehors : le ciel, et le gravier en dessous
+      return mix(vec3(0.62, 0.6, 0.55), mix(vec3(0.95, 1.05, 1.15), vec3(0.4, 0.62, 1.0), max(dir.y, 0.0)), smoothstep(-0.25 - rough, 0.1 + rough, dir.y));
+    #endif
     bool corridor = vScan.z < -2.72;
     float side = !corridor && vScan.x > -0.1 ? 1.0 : 0.0;
     vec3 lo = corridor ? vec3(-9.0, 0.0, -4.95) : vec3(side > 0.5 ? -0.1 : -8.6, 0.0, -2.7);

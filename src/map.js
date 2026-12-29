@@ -51,7 +51,7 @@ export class Arena {
   constructor({ scene, renderer, camera }) {
     Object.assign(this, { scene, renderer, camera });
     this.colliders = [];    // murs et meubles qui bloquent, dans la salle en cours
-    this.rooms = new Map(); // salles déjà construites : nom dans CONFIG → { group, colliders }
+    this.rooms = new Map(); // salles déjà construites : nom dans CONFIG → { group, colliders, openings }
     this.onChange = null;   // appelé après chaque changement de salle (zone couverte par les ombres)
   }
 
@@ -65,6 +65,7 @@ export class Arena {
     }
     for (const [k, r] of this.rooms) r.group.visible = k === key;
     this.colliders.splice(0, this.colliders.length, ...this.rooms.get(key).colliders);
+    this.openings = this.rooms.get(key).openings ?? null; // portes et fenêtres qui s'ouvrent (vraie salle seulement)
     for (const k of Object.keys(room)) delete room[k];
     Object.assign(room, CONFIG[key], { key });
     this.onChange?.(room);
